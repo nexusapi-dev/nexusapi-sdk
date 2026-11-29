@@ -25,7 +25,7 @@ async function createVideo(orderId: string): Promise<Task> {
   const idempotencyKey = `order-${orderId}`;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      return await client.videos.create({ model: "veo-3-fast", prompt: "Кот играет на пианино", duration: 8, idempotencyKey });
+      return await client.videos.create({ model: "kling-v4", prompt: "Кот играет на пианино", duration: 5, idempotencyKey });
     } catch (e) {
       if (e instanceof NetworkError) console.log(`нет ответа, повторяю с тем же ключом ${e.idempotencyKey}`);
       // 409: первый запрос с этим ключом ещё выполняется на сервере. Ждём и

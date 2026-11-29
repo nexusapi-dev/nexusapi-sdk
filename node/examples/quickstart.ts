@@ -13,7 +13,7 @@ const image = await client.images.generate({ model: "nano-banana", prompt: "Ми
 console.log("image:", image.imageUrl);
 
 // Видео: create() сразу возвращает задачу, ждём отдельно.
-const task = await client.videos.create({ model: "veo-3-fast", prompt: "Кот играет на пианино", duration: 8 });
+const task = await client.videos.create({ model: "kling-v4", prompt: "Кот играет на пианино", duration: 5 });
 console.log("video task:", task.id);
 await task.wait({ timeoutMs: 600_000 });
 console.log("video:", task.videoUrl);

@@ -3,6 +3,24 @@
 Версии Python (`nexusapi-sdk` на PyPI) и Node (`nexusapi-sdk` на npm) выходят
 вместе и с одинаковыми номерами. [SemVer](https://semver.org/).
 
+## Не выпущено
+
+Изменено (публичный API тот же):
+
+- Python: `client.py` (2 226 строк) разбит на модули: `_client.py` — клиенты и
+  отправка запросов, `resources/` — `videos`, `images`, `chat`, `v1` и
+  остальные ресурсы, `_tasks.py`, `_streaming.py`, `_http.py`. Импорты
+  `from nexusapi import ...` и `from nexusapi.client import ...` работают как
+  раньше.
+- README репозитория и пакетов — на английском; документация на русском —
+  [docs.nexusapi.dev/sdks](https://docs.nexusapi.dev/sdks/).
+- В README, примерах и докстрингах вместо снятой из каталога `veo-3-fast` —
+  `kling-v4`. Исправлены примеры, которые API отклонил бы: «картинка в видео»
+  теперь на Seedance со `start_image_url`, правка изображения — с
+  `image_urls`.
+- CI проверяет Python-код линтером ruff (версия закреплена, настройки — в
+  `ruff.toml`); аннотации переведены на синтаксис Python 3.10 (`X | None`).
+
 ## 0.5.0 — 2026-11-28
 
 Добавлено (обратно совместимо с 0.4.0):

@@ -1,15 +1,15 @@
 # Security
 
-Нашли уязвимость в SDK или в API NexusAPI — не открывайте публичный issue.
-Сообщите приватно:
+If you find a vulnerability in the SDK or in the NexusAPI API, do not open a
+public issue. Report it privately:
 
-- через **Security → Report a vulnerability** в этом репозитории
-  (GitHub private vulnerability reporting), или
-- на support@nexusapi.dev с темой «Security».
+- through **Security → Report a vulnerability** in this repository
+  (GitHub private vulnerability reporting), or
+- to support@nexusapi.dev with the subject "Security".
 
-Опишите, как воспроизвести, и что затронуто. Мы ответим и сообщим, когда
-исправление выйдет.
+Describe how to reproduce it and what is affected. We will reply and let you
+know when the fix is released.
 
-Никогда не публикуйте свой API-ключ NexusAPI в issue, логах или примерах кода.
-Если ключ утёк — отзовите его в [panel.nexusapi.dev](https://panel.nexusapi.dev)
-и создайте новый.
+Never publish your NexusAPI API key in an issue, logs or code samples. If a key
+leaks, revoke it at [panel.nexusapi.dev](https://panel.nexusapi.dev) and create
+a new one.

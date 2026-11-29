@@ -1,54 +1,57 @@
 # NexusAPI Python SDK
 
-Официальный Python SDK для [NexusAPI](https://docs.nexusapi.dev) — единый API для
-генерации видео и изображений (Veo, Kling, Seedance, Nano-Banana и др.) и
-текстовых моделей (Claude, GPT) через OpenAI-совместимый `/v1`.
+The official Python SDK for [NexusAPI](https://docs.nexusapi.dev): one API for
+video and image generation (Kling, Seedance, Wan, Nano-Banana, Midjourney and
+more) and for text models (Claude, GPT) through an OpenAI-compatible `/v1`.
 
-## Установка
+> Документация на русском — [docs.nexusapi.dev/sdks](https://docs.nexusapi.dev/sdks/).
+
+## Installation
 
 ```bash
 pip install nexusapi-sdk
 ```
 
-Требуется Python 3.10+.
+Requires Python 3.10+.
 
-> Пакет на PyPI называется `nexusapi-sdk` (имя `nexusapi` зарезервировано
-> похожим проектом). Импорт остаётся `from nexusapi import ...`.
+> The PyPI package is `nexusapi-sdk` (the name `nexusapi` is taken by an
+> unrelated project). The import is still `from nexusapi import ...`.
 
-Ключ API создаётся в [panel.nexusapi.dev](https://panel.nexusapi.dev). Удобнее
-всего положить его в переменную окружения — тогда в коде его не будет:
+Create an API key at [panel.nexusapi.dev](https://panel.nexusapi.dev). The
+simplest way to use it is an environment variable, so the key never appears in
+your code:
 
 ```bash
 export NEXUSAPI_API_KEY="..."
 ```
 
-## Quickstart — sync
+## Quickstart (sync)
 
 ```python
 from nexusapi import NexusClient
 
-with NexusClient() as client:  # ключ из NEXUSAPI_API_KEY (или NexusClient(api_key=...))
-    # Изображение (sync — SDK сам опрашивает статус)
+with NexusClient() as client:  # key from NEXUSAPI_API_KEY (or NexusClient(api_key=...))
+    # Image: generate() polls the task until the result is ready
     img = client.images.generate(
         model="nano-banana",
-        prompt="Минималистичный логотип кофейни",
+        prompt="Minimalist coffee shop logo",
         aspect_ratio="1:1",
     )
     print(img.image_url)
     # → https://nexusapi-s3.../result.png
 
-    # Видео — получаем Task, ждём отдельно (до 10 минут на генерацию)
+    # Video: create() returns a Task, wait for it separately
     task = client.videos.create(
-        model="veo-3-fast",
-        prompt="Кот играет на пианино",
-        duration=8,
+        model="kling-v4",
+        prompt="A cat playing the piano",
+        duration=5,
         aspect_ratio="16:9",
     )
     task.wait(timeout=600)
     print(task.video_url)
 ```
 
-## Quickstart — async (FastAPI / aiohttp / asyncio)
+## Quickstart (async: FastAPI, aiohttp, asyncio)
 
 ```python
 import asyncio
@@ -57,9 +60,9 @@ from nexusapi import AsyncNexusClient
 async def main():
     async with AsyncNexusClient() as client:
         task = await client.videos.create(
-            model="veo-3-fast",
-            prompt="Кот играет на пианино",
-            duration=8,
+            model="kling-v4",
+            prompt="A cat playing the piano",
+            duration=5,
         )
         await task.wait()
         print(task.video_url)
@@ -67,19 +70,19 @@ async def main():
 asyncio.run(main())
 ```
 
-Публичный API идентичен sync — все методы те же, отличается только `await`.
+The async client has the same methods as the sync one; only `await` differs.
 
-## Текстовые модели — `chat.completions`
+## Text models: `chat.completions`
 
-`POST /v1/chat/completions` в формате OpenAI. Ответ — `dict` в той же форме,
-что у OpenAI API.
+`POST /v1/chat/completions` in the OpenAI format. The response is a `dict` with
+the same shape as the OpenAI API response.
 
 ```python
 reply = client.chat.completions.create(
     model="claude-sonnet-5",
     messages=[
-        {"role": "system", "content": "Отвечай коротко."},
-        {"role": "user", "content": "Что такое идемпотентность?"},
+        {"role": "system", "content": "Answer briefly."},
+        {"role": "user", "content": "What is idempotency?"},
     ],
     max_tokens=500,
 )
@@ -87,17 +90,17 @@ print(reply["choices"][0]["message"]["content"])
 print(reply["usage"])  # prompt_tokens, completion_tokens, ...
 ```
 
-Любые поля OpenAI API (`temperature`, `tools`, `tool_choice`,
-`response_format`, `reasoning_effort`, ...) передаются как именованные
-аргументы. Список моделей — `client.v1.models.list()` или
+Any OpenAI API field (`temperature`, `tools`, `tool_choice`,
+`response_format`, `reasoning_effort`, ...) is passed as a keyword argument.
+Models: `client.v1.models.list()` or
 [docs.nexusapi.dev/models/llm](https://docs.nexusapi.dev/models/llm/).
 
-### Стриминг (SSE)
+### Streaming (SSE)
 
 ```python
 with client.chat.completions.create(
     model="claude-sonnet-5",
-    messages=[{"role": "user", "content": "Расскажи историю"}],
+    messages=[{"role": "user", "content": "Tell me a story"}],
     stream=True,
 ) as stream:
     for chunk in stream:
@@ -105,91 +108,92 @@ with client.chat.completions.create(
             print(chunk["choices"][0]["delta"].get("content") or "", end="", flush=True)
 ```
 
-Если нужен только итог — `stream.text()` (весь текст) или
-`stream.final_completion()` (обычный ответ `chat.completion` с текстом, вызовами
-инструментов и `usage`): они дочитывают стрим сами. Можно и напечатать ответ в
-цикле, и потом взять итог: уже прочитанные чанки учитываются, повторный вызов
-вернёт то же. После `close()` вернётся то, что успело прийти (`finish_reason` —
-`None`); если стрим кончился ошибкой, помощники бросят её снова.
+If you only need the result, call `stream.text()` (the whole text) or
+`stream.final_completion()` (a regular `chat.completion` with the text, tool
+calls and `usage`). Both read the rest of the stream themselves. You can also
+print the reply in a loop and take the result afterwards: chunks already read
+are included, and a second call returns the same value. After `close()` you
+get whatever arrived so far (`finish_reason` is `None`); if the stream ended
+with an error, the helpers raise it again.
 
 ```python
-stream = client.chat.completions.create(model="gpt-6-luna", messages=[...], stream=True)
+stream = client.chat.completions.create(model="claude-sonnet-5", messages=[...], stream=True)
 reply = stream.final_completion()
 print(reply["choices"][0]["message"]["content"], reply.get("usage"))
 ```
 
-Async: `stream = await client.chat.completions.create(..., stream=True)`, затем
-`async for chunk in stream` или `await stream.text()`. Если модель не смогла закончить ответ, сервер
-присылает ошибку внутри стрима — SDK бросает `StreamError`; обрыв соединения
-посреди стрима — `NetworkError`.
+Async: `stream = await client.chat.completions.create(..., stream=True)`, then
+`async for chunk in stream` or `await stream.text()`. If the model could not
+finish the reply, the server sends an error inside the stream and the SDK raises
+`StreamError`; a connection dropped mid-stream raises `NetworkError`.
 
 ### Vision
 
 ```python
 reply = client.chat.completions.create(
-    model="gpt-6-luna",
+    model="gpt-6-sol",
     messages=[{"role": "user", "content": [
-        {"type": "text", "text": "Что на изображении?"},
+        {"type": "text", "text": "What is in this image?"},
         {"type": "image_url", "image_url": {"url": "https://example.com/image.jpg"}},
     ]}],
 )
 ```
 
-## OpenAI-совместимые картинки и видео — `client.v1`
+## OpenAI-compatible images and video: `client.v1`
 
-Нативные `client.images` / `client.videos` работают через `POST /generate`.
-Те же модели доступны в форме OpenAI / Sora через `client.v1`:
+The native `client.images` and `client.videos` use `POST /generate`. The same
+models are available in the OpenAI Images / Videos format through `client.v1`:
 
 ```python
-# Модели, доступные ключу (GET /v1/models, нужен ключ)
+# Models available to your key (GET /v1/models, requires a key)
 ids = [m["id"] for m in client.v1.models.list()]
 
-# Картинка: сервер сам ждёт результат (до 180 с, у Seedream Pro до 540 с)
-img = client.v1.images.generate(model="nano-banana", prompt="Кот", size="1024x1024")
+# Image: the server waits for the result (up to 180 s, Seedream Pro up to 540 s)
+img = client.v1.images.generate(model="nano-banana", prompt="A cat", size="1024x1024")
 print(img["data"][0]["url"])
 
-# Видео: создание сразу возвращает объект, потом ждём
-video = client.v1.videos.create(model="veo-3-fast", prompt="Кот", seconds=8, size="1920x1080")
-video = client.v1.videos.wait(video, timeout=600)   # или retrieve(video["id"])
+# Video: create() returns the video object right away, then wait for it
+video = client.v1.videos.create(model="kling-v4", prompt="A cat", seconds=5)
+video = client.v1.videos.wait(video, timeout=600)   # or retrieve(video["id"])
 print(video["url"])
 ```
 
-`client.v1.chat` — тот же объект, что и `client.chat`.
+`client.v1.chat` is the same object as `client.chat`.
 
-## Настройки клиента
+## Client options
 
 ```python
 import httpx
 from nexusapi import NexusClient
 
 client = NexusClient(
-    api_key="...",                       # по умолчанию NEXUSAPI_API_KEY
-    base_url="https://nexusapi.dev",     # по умолчанию NEXUSAPI_BASE_URL
-    timeout=60,                          # секунды или httpx.Timeout
-    max_retries=2,                       # повторы при 429/5xx/сетевых ошибках
-    default_headers={"X-Team": "media"}, # заголовки каждого запроса
-    http_client=httpx.Client(proxy="http://proxy:3128"),  # прокси, TLS, лимиты (proxy= — httpx 0.26+)
+    api_key="...",                       # default: NEXUSAPI_API_KEY
+    base_url="https://nexusapi.dev",     # default: NEXUSAPI_BASE_URL
+    timeout=60,                          # seconds or httpx.Timeout
+    max_retries=2,                       # retries on 429/5xx/network errors
+    default_headers={"X-Team": "media"}, # headers sent with every request
+    http_client=httpx.Client(proxy="http://proxy:3128"),  # proxy, TLS, limits (proxy= needs httpx 0.26+)
 )
 
-# Разовые настройки — копия клиента на том же пуле соединений
+# One-off options: a copy of the client that shares the connection pool
 client.with_options(timeout=10, max_retries=0).tasks.get(task_id)
 ```
 
-Свой `http_client` SDK не закрывает — это делает тот, кто его создал. Таймаут
-и повторы при этом берутся из настроек SDK.
+The SDK does not close an `http_client` you pass in; whoever created it closes
+it. Timeouts and retries still come from the SDK options.
 
-Таймаут клиента (`timeout=`) действует на одну попытку. Явный `timeout=` у
-`chat.completions.create` и `v1.images.generate` — общий лимит на весь вызов
-вместе с повторами. Без него `v1.images.generate` при повторах 504 может ждать
-дольше 180 с (до ~9 минут, у Seedream Pro — дольше); ограничьте его
-`timeout=` или `max_retries`.
+The client `timeout=` applies to a single attempt. An explicit `timeout=` on
+`chat.completions.create` and `v1.images.generate` limits the whole call,
+retries included. Without it, `v1.images.generate` can wait longer than 180 s
+when it retries a 504 (up to ~9 minutes, longer for Seedream Pro); limit it with
+`timeout=` or `max_retries`.
 
-## Вебхуки и проверка подписи
+## Webhooks and signature verification
 
-Передайте `webhook_url` при создании задачи — когда она завершится, NexusAPI
-пришлёт POST с телом `{"task_id", "status", "result", "error"}` и подписью в
-заголовках `X-Nexus-Timestamp` / `X-Nexus-Signature`. Проверяйте подпись по
-**сырому** телу запроса:
+Pass `webhook_url` when you create a task. When the task finishes, NexusAPI
+sends a POST with the body `{"task_id", "status", "result", "error"}` and a
+signature in the `X-Nexus-Timestamp` / `X-Nexus-Signature` headers. Verify the
+signature against the **raw** request body:
 
 ```python
 from fastapi import FastAPI, HTTPException, Request
@@ -200,7 +204,7 @@ client = NexusClient()
 
 @app.post("/nexus-callback")
 async def nexus_callback(request: Request):
-    body = await request.body()  # сырые байты, не request.json()
+    body = await request.body()  # raw bytes, not request.json()
     try:
         event = client.webhooks.unwrap(body, request.headers)
     except WebhookVerificationError:
@@ -210,9 +214,9 @@ async def nexus_callback(request: Request):
     return {"ok": True}
 ```
 
-`client.webhooks.unwrap` вычисляет секрет из ключа клиента. Если сервис,
-принимающий вебхуки, не должен знать API-ключ, получите секрет один раз
-(`client.webhooks.secret()` → `whsec_…`) и проверяйте им:
+`client.webhooks.unwrap` derives the signing secret from the client's API key.
+If the service that receives webhooks should not know the API key, fetch the
+secret once (`client.webhooks.secret()` → `whsec_…`) and verify with it:
 
 ```python
 from nexusapi import webhooks
@@ -220,155 +224,161 @@ from nexusapi import webhooks
 event = webhooks.unwrap(body, request.headers, secret=WEBHOOK_SECRET)
 ```
 
-Подпись старше 5 минут отклоняется (`tolerance=` меняет допуск) — так
-перехваченный запрос нельзя прислать повторно.
+Signatures older than 5 minutes are rejected (change it with `tolerance=`), so
+an intercepted request cannot be replayed.
 
-## Возможности
+## Features
 
-- **Sync (`NexusClient`) и async (`AsyncNexusClient`)** — одинаковый API,
-  можно использовать в скриптах или внутри FastAPI/aiohttp без блокировки
-  event loop.
-- **Auto-retries** — на 5xx, 429 и сетевые ошибки. По умолчанию до 3 попыток
-  с экспоненциальным backoff (0.5s, 1s, 2s + jitter). Учитывает `Retry-After`
-  (секунды, HTTP-дата, `retry-after-ms`; больше 60 с не ждёт). Настраивается
-  через `max_retries=N`. Повторы пишутся в логгер `nexusapi` на уровне INFO.
-- **Auto Idempotency-Key** — для каждого POST автоматически генерируется
-  UUID v4, если не передан свой (8–256 символов). Генерации (`/generate`,
-  `/v1/images`, `/v1/videos`) сервер привязывает к ключу: повтор с тем же
-  ключом — после 5xx, таймаута или обрыва — возвращает ту же задачу и не
-  списывает деньги второй раз. Если повтор получил 409 «первый запрос ещё
-  выполняется», SDK ждёт до 2 минут его ответ.
-- **Что делать после ошибки.** У ошибок POST-запросов есть `idempotency_key`,
-  у ошибок с ответом сервера — `request_id`.
-  - Генерации: повторяйте с тем же `idempotency_key`, а не с новым — сервер
-    вернёт ту же задачу. 504 у `v1.images.generate` несёт `task_id`: задачу
-    можно дождаться через `client.tasks.get(err.task_id).wait()`.
-  - Чат: сервер хранит только успешный ответ — после 5xx повтор вызовет
-    модель снова. Поэтому 500 и 503 SDK у чата сам не повторяет, а остальные
-    повторы делает только в первые 14 минут вызова, пока сервер держит замок
-    ключа.
-  - Стрим чата повторить нельзя: сервер его не сохраняет.
-  - В поддержку пишите с `request_id` — по нему находят запрос в логах.
-- **Долгие запросы** — `POST /generate` ждёт ответа не меньше 120 с (часть
-  моделей до ответа проверяет входные файлы), `chat.completions` и
-  `v1.images.generate` — не меньше 600 с (аргумент `timeout=`).
-- **Ожидание задач** — `task.wait()` и `client.v1.videos.wait()` пережидают
-  временные ошибки опроса (сеть, 429, 5xx). Если время вышло, задача
-  продолжает идти: `NexusTimeoutError` несёт `.task_id` и `.task` — дождитесь
-  её ещё раз, а не создавайте новую. `images.generate` по умолчанию ждёт
-  до 600 с.
-- **Все native-параметры** через `**kwargs` — `webhook_url`, `negative_prompt`,
-  `image_url`, `cfg_scale`, `video_urls` для seedance, `source_video_url` для veo-extend,
-  и т.д. Передаются прямо в `create()`/`generate()`.
-- **Auto-polling** для image-моделей (sync UX). Для видео — `task.wait()`.
-- **Типизированные ошибки** — все наследуют `NexusError`:
-  - `APIStatusError` — любой HTTP-ответ с ошибкой; подклассы
+- **Sync (`NexusClient`) and async (`AsyncNexusClient`)** with the same API:
+  use it in scripts or inside FastAPI/aiohttp without blocking the event loop.
+- **Automatic retries** on 5xx, 429 and network errors: up to 3 attempts by
+  default, with exponential backoff (0.5 s, 1 s, 2 s + jitter). Honors
+  `Retry-After` (seconds, HTTP date, `retry-after-ms`; never waits longer than
+  60 s). Configure with `max_retries=N`. Retries are logged to the `nexusapi`
+  logger at INFO level.
+- **Automatic Idempotency-Key**: every POST gets a UUID v4 unless you pass your
+  own (8–256 characters). The server binds generations (`/generate`,
+  `/v1/images`, `/v1/videos`) to the key, so a retry with the same key after a
+  5xx, a timeout or a dropped connection returns the same task and is not
+  charged twice. If a retry gets 409 "the first request is still running", the
+  SDK waits up to 2 minutes for its response.
+- **What to do after an error.** Errors of POST requests carry
+  `idempotency_key`; errors with a server response carry `request_id`.
+  - Generations: retry with the same `idempotency_key`, not a new one, and the
+    server returns the same task. A 504 from `v1.images.generate` carries
+    `task_id`, so you can wait for the task with
+    `client.tasks.get(err.task_id).wait()`.
+  - Chat: the server stores only successful responses, so a retry after a 5xx
+    calls the model again. That is why the SDK does not retry chat 500 and 503
+    itself, and makes other chat retries only within the first 14 minutes of the
+    call, while the server holds the key lock.
+  - A chat stream cannot be retried: the server does not store it.
+  - Include `request_id` when you contact support; it finds the request in the
+    logs.
+- **Long requests**: `POST /generate` waits at least 120 s for a response (some
+  models validate input files before answering); `chat.completions` and
+  `v1.images.generate` wait at least 600 s (the `timeout=` argument).
+- **Waiting for tasks**: `task.wait()` and `client.v1.videos.wait()` ride out
+  transient polling errors (network, 429, 5xx). If time runs out, the task keeps
+  running: `NexusTimeoutError` carries `.task_id` and `.task`, so wait for it
+  again instead of creating a new one. `images.generate` waits up to 600 s by
+  default.
+- **Every native parameter** goes through `**kwargs`: `webhook_url`,
+  `negative_prompt`, `image_urls`, `cfg_scale`, `start_image_url` /
+  `video_urls` / `audio_urls` for Seedance and Wan, and so on. Pass them
+  straight to `create()` / `generate()`; each model's parameters are listed at
+  [docs.nexusapi.dev/models](https://docs.nexusapi.dev/models/).
+- **Typed errors**, all subclasses of `NexusError`:
+  - `APIStatusError` for any HTTP error response, with subclasses
     `ValidationError` (400/422), `AuthenticationError` (401), `BillingError`
     (402), `NexusPermissionError` (403), `NotFoundError` (404), `ConflictError`
     (409), `RateLimitError` (429), `InternalServerError` (5xx);
-  - `NetworkError` (ответа нет) и его подкласс `APITimeoutError`;
-  - `APIResponseValidationError` (ответ не JSON или без нужного поля),
-    `StreamError` (ошибка внутри стрима), `NexusTimeoutError` (не дождались
-    задачи), `TaskFailedError` (задача упала), `WebhookVerificationError`.
+  - `NetworkError` (no response) and its subclass `APITimeoutError`;
+  - `APIResponseValidationError` (the response is not JSON or lacks a field),
+    `StreamError` (an error inside a stream), `NexusTimeoutError` (gave up
+    waiting for a task), `TaskFailedError` (the task failed),
+    `WebhookVerificationError`.
 
-  Поля: `status_code`, `headers`, `response_body`, `request_id`, `code`,
-  `type`, `param`, `idempotency_key`, у ошибок про задачу — `task_id`.
-- **Типы** — ответы описаны в `nexusapi.types` (TypedDict: `ChatCompletion`,
-  `Video`, `ImagesResponse`, …); пакет проходит `mypy --strict`. Во время
-  выполнения это обычные dict.
-- **Context manager** — `with NexusClient(...) as c:` / `async with AsyncNexusClient(...) as c:`
-  закрывает HTTP-соединение автоматически.
+  Fields: `status_code`, `headers`, `response_body`, `request_id`, `code`,
+  `type`, `param`, `idempotency_key`, and `task_id` for task errors.
+- **Types**: responses are described in `nexusapi.types` (TypedDicts such as
+  `ChatCompletion`, `Video`, `ImagesResponse`); the package passes
+  `mypy --strict`. At runtime they are plain dicts.
+- **Context manager**: `with NexusClient(...) as c:` /
+  `async with AsyncNexusClient(...) as c:` closes the HTTP connection pool.
 
-## Примеры
+## Examples
 
-### Webhook вместо polling
+### Webhook instead of polling
 
 ```python
 task = client.videos.create(
-    model="veo-3-fast",
+    model="kling-v4",
     prompt="...",
-    duration=8,
+    duration=5,
     webhook_url="https://your-app.com/nexus-callback",
 )
-# Не вызываем .wait() — NexusAPI пришлёт подписанный POST, когда видео готово
-return task.id  # сохраним в БД, дождёмся колбэка
+# No .wait(): NexusAPI sends a signed POST when the video is ready
+return task.id  # store it in your DB and wait for the callback
 ```
 
-Как проверить подпись вебхука — в разделе «Вебхуки и проверка подписи».
+See "Webhooks and signature verification" for checking the signature.
 
-### Image-to-video (Kling motion)
+### Image to video (Seedance)
 
 ```python
 video = client.videos.create(
-    model="kling-v2.6-motion-1080p",
-    prompt="Камера медленно отъезжает, раскрывая пейзаж",
-    duration=8,
-    image_url="https://your-bucket.s3.../start-frame.jpg",
+    model="seedance-2.5",
+    prompt="The camera slowly pulls back to reveal the landscape",
+    duration=5,
+    start_image_url="https://your-bucket.s3.../start-frame.jpg",
 ).wait(timeout=600)
 print(video.video_url)
 ```
 
-### Image edit (nano-banana)
+### Image editing (Nano-Banana Pro)
 
 ```python
 edited = client.images.generate(
     model="nano-banana-pro",
-    prompt="Сделай небо более драматичным",
-    image_url="https://your-bucket.s3.../photo.jpg",
+    prompt="Make the sky more dramatic",
+    image_urls=["https://your-bucket.s3.../photo.jpg"],
 )
 print(edited.image_url)
 ```
 
-### Извлечение результата
+### Reading the result
 
 ```python
 task = client.videos.create(...).wait()
-print(task.video_url)        # для видео-моделей
-print(task.image_url)        # для image-моделей (берёт первое из image_urls)
-print(task.image_urls)       # для image-моделей с несколькими изображениями
-print(task.result)           # сырой dict с провайдер-специфичным контентом
+print(task.video_url)        # video models
+print(task.image_url)        # image models (the first of image_urls)
+print(task.image_urls)       # image models that return several images
+print(task.result)           # the raw result dict
 ```
 
-### Обработка ошибок
+### Error handling
 
 ```python
 from nexusapi import APIStatusError, BillingError, NetworkError, RateLimitError, ValidationError
 
 try:
-    task = client.videos.create(model="veo-3-fast", prompt="...", duration=8).wait()
+    task = client.videos.create(model="kling-v4", prompt="...", duration=5).wait()
 except BillingError:
-    print("Недостаточно средств — пополните баланс")
+    print("Insufficient balance: top up your account")
 except RateLimitError:
-    print("Превышен rate-limit ключа — подождите минуту")
+    print("Key rate limit exceeded: wait a minute")
 except ValidationError as e:
-    print(f"Невалидные параметры: {e}")
+    print(f"Invalid parameters: {e}")
 except APIStatusError as e:
-    print(f"Ошибка API {e.status_code}, request_id={e.request_id}")
+    print(f"API error {e.status_code}, request_id={e.request_id}")
 except NetworkError as e:
-    # повторять — с тем же ключом: сервер вернёт ту же задачу
-    print(f"Нет ответа; повторите с idempotency_key={e.idempotency_key}")
+    # retry with the same key: the server returns the same task
+    print(f"No response; retry with idempotency_key={e.idempotency_key}")
 ```
 
-### Каталог моделей
+### Model catalog
 
 ```python
 models = client.models.list()
 for m in models:
-    print(f"{m['id']}: {m['priceRub']}₽ за {m['unit']}")
+    print(f"{m['id']}: {m['priceRub']} RUB per {m['unit']}")
 ```
 
-## Готовые скрипты
+## Scripts
 
-Готовые скрипты — в [examples/](https://github.com/nexusapi-dev/nexusapi-sdk/tree/main/python/examples): картинка и видео, чат
-и стрим, обработка ошибок с безопасным повтором, приём вебхуков, параллельные
-запросы. Проверка против живого API — [smoke/](https://github.com/nexusapi-dev/nexusapi-sdk/tree/main/smoke).
+Ready-to-run scripts are in
+[examples/](https://github.com/nexusapi-dev/nexusapi-sdk/tree/main/python/examples):
+image and video, chat and streaming, error handling with a safe retry, a webhook
+receiver, concurrent requests. A check against the live API is in
+[smoke/](https://github.com/nexusapi-dev/nexusapi-sdk/tree/main/smoke).
 
-## Документация
+## Documentation
 
-- [docs.nexusapi.dev](https://docs.nexusapi.dev) — гайды и каталог моделей
-- [docs.nexusapi.dev/api-reference](https://docs.nexusapi.dev/api-reference) — полный API reference
-- [docs.nexusapi.dev/models](https://docs.nexusapi.dev/models) — параметры каждой модели
+- [docs.nexusapi.dev](https://docs.nexusapi.dev): guides and the model catalog
+- [docs.nexusapi.dev/api](https://docs.nexusapi.dev/api/): API reference
+- [docs.nexusapi.dev/models](https://docs.nexusapi.dev/models/): parameters of every model
 
-## Лицензия
+## License
 
 MIT
