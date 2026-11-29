@@ -75,7 +75,7 @@ const DEFAULT_MAX_RETRIES = 2;
 export const ENV_API_KEY = "NEXUSAPI_API_KEY";
 export const ENV_BASE_URL = "NEXUSAPI_BASE_URL";
 /** Версия SDK (уходит в User-Agent). Тест сверяет её с package.json. */
-export const VERSION = "0.5.0";
+export const VERSION = "0.5.1";
 
 // ============================================================
 // Типы

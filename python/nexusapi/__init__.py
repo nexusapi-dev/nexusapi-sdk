@@ -76,7 +76,7 @@ from .errors import (
     TimeoutError as NexusTimeoutError,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 __all__ = [  # noqa: RUF022 — сгруппировано по смыслу
     # Clients

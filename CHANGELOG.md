@@ -3,9 +3,11 @@
 The Python (`nexusapi-sdk` on PyPI) and Node (`nexusapi-sdk` on npm) SDKs are
 released together with the same version numbers. [SemVer](https://semver.org/).
 
-## Unreleased
+## 0.5.1 — 2026-11-29
 
-Changed (the public API is the same):
+No changes to the public API; upgrading from 0.5.0 needs no code changes.
+
+Changed:
 
 - Python: `client.py` (2,226 lines) is split into modules: `_client.py` (the
   clients and request sending), `resources/` (`videos`, `images`, `chat`, `v1`
@@ -20,6 +22,10 @@ Changed (the public API is the same):
   passes `image_urls`.
 - CI lints the Python code with ruff (pinned version, settings in
   `ruff.toml`); annotations use the Python 3.10 syntax (`X | None`).
+- The CHANGELOG and RELEASING.md are in English.
+- The publishing workflows use current versions of the GitHub Actions
+  (checkout 7, setup-python 7, setup-node 7, upload-artifact 7,
+  download-artifact 8).
 
 ## 0.5.0 — 2026-11-28
 

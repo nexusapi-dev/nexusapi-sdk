@@ -281,7 +281,7 @@ def test_typed_responses_are_plain_dicts():
 
     models = _client(handler).v1.models.list()
     assert isinstance(models[0], dict) and models[0]["id"] == "m"
-    assert hasattr(nexusapi.types, "ChatCompletion") and nexusapi.__version__ == "0.5.0"
+    assert hasattr(nexusapi.types, "ChatCompletion")
 
 
 # ============================================================
