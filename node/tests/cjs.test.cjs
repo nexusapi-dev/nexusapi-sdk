@@ -1,5 +1,5 @@
 /**
- * CommonJS: require("nexusapi-sdk") работает и отдаёт те же классы.
+ * CommonJS: require("nexusapi-sdk") works and returns the same classes.
  */
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");

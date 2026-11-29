@@ -1,10 +1,10 @@
 /**
  * Smoke + critical-path tests for nexusapi-sdk (Node).
  *
- * Использует встроенный node:test runner (без vitest/jest) и fetch-mock через
- * `fetch` option в ClientOptions — не делает реальных сетевых запросов.
+ * Uses the built-in node:test runner (no vitest/jest) and a fetch mock via the
+ * `fetch` option in ClientOptions — makes no real network requests.
  *
- * Запуск: `npm test` (билдит TS → dist/, потом гоняет node --test).
+ * Run: `npm test` (builds TS → dist/, then runs node --test).
  */
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -22,12 +22,12 @@ import {
 } from "../dist/index.js";
 
 // ============================================================
-// Mock fetch — простой helper, не зависит от внешних либ
+// Mock fetch — a simple helper, no external libraries
 // ============================================================
 
 /**
- * Returns [fetchMock, captured] where fetchMock записывает каждый вызов в
- * captured.calls, и возвращает response из `responder(call)`.
+ * Returns [fetchMock, captured] where fetchMock records each call in
+ * captured.calls and returns the response from `responder(call)`.
  */
 function makeMockFetch(responder) {
   const captured = { calls: [] };

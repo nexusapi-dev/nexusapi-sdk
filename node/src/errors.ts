@@ -1,49 +1,49 @@
 /**
- * Иерархия исключений SDK. Все наследуются от NexusError —
- * `catch (e) { if (e instanceof NexusError) ... }` ловит всё.
+ * The SDK exception hierarchy. All inherit from NexusError —
+ * `catch (e) { if (e instanceof NexusError) ... }` catches everything.
  *
  * ```
  * NexusError
- * ├── APIStatusError              HTTP-ответ с ошибкой (есть status)
+ * ├── APIStatusError              HTTP error response (has a status)
  * │   ├── ValidationError         400 / 422
- * │   ├── AuthenticationError     401 (и нет ключа при создании клиента)
+ * │   ├── AuthenticationError     401 (and no key when creating the client)
  * │   ├── BillingError            402
  * │   ├── PermissionError         403
  * │   ├── NotFoundError           404
  * │   ├── ConflictError           409
  * │   ├── RateLimitError          429
  * │   └── InternalServerError     5xx
- * ├── NetworkError                ответа нет: соединение, обрыв
- * │   └── APITimeoutError         истёк таймаут запроса
- * ├── APIResponseValidationError  ответ не того формата
- * ├── StreamError                 ошибка внутри SSE-стрима
- * ├── TaskTimeoutError            task.wait() не дождался
- * ├── TaskFailedError             задача завершилась с ошибкой
- * └── WebhookVerificationError    подпись вебхука не прошла проверку
+ * ├── NetworkError                no response: connection failed or dropped
+ * │   └── APITimeoutError         the request timeout expired
+ * ├── APIResponseValidationError  the response is in the wrong format
+ * ├── StreamError                 an error inside the SSE stream
+ * ├── TaskTimeoutError            task.wait() timed out
+ * ├── TaskFailedError             the task finished with an error
+ * └── WebhookVerificationError    the webhook signature failed verification
  * ```
  */
 
 export class NexusError extends Error {
   status?: number;
   responseBody?: unknown;
-  /** Заголовки ответа (если ответ был). */
+  /** Response headers (if there was a response). */
   headers?: Record<string, string>;
-  /** X-Request-Id ответа — укажите его, когда пишете в поддержку. */
+  /** The response's X-Request-Id; include it when you contact support. */
   requestId?: string;
-  /** Поля объекта ошибки в формате OpenAI (/v1). */
+  /** Fields of the error object in the OpenAI format (/v1). */
   code?: string;
   type?: string;
   param?: string;
   /**
-   * Idempotency-Key запроса. Генерации (/generate, /v1/images, /v1/videos)
-   * сервер привязывает к ключу: повтор с тем же ключом вернёт ту же задачу и
-   * не спишет деньги второй раз — даже после 5xx или обрыва. Для чата сервер
-   * хранит только успешный ответ: после 5xx повтор вызовет модель снова.
+   * The request's Idempotency-Key. The server binds generations (/generate, /v1/images,
+   * /v1/videos) to the key: a retry with the same key returns the same task and does not
+   * charge a second time, even after a 5xx or a dropped connection. For chat the server
+   * stores only a successful response: after a 5xx a retry calls the model again.
    */
   idempotencyKey?: string;
-  /** Задача, к которой относится ошибка (ожидание задачи, 504 у /v1/images). */
+  /** The task the error relates to (waiting for a task, 504 from /v1/images). */
   taskId?: string;
-  /** Объект задачи (Task или объект видео /v1), если он есть. */
+  /** The task object (a Task or a /v1 video object), if there is one. */
   task?: unknown;
 
   constructor(message: string, status?: number, responseBody?: unknown) {
@@ -57,8 +57,8 @@ export class NexusError extends Error {
 }
 
 /**
- * API ответил HTTP-ошибкой. Подклассы — по статусу; прочие статусы (например,
- * 413 или 424) приходят как APIStatusError.
+ * The API responded with an HTTP error. Subclasses are per status; other statuses (for
+ * example, 413 or 424) come as APIStatusError.
  */
 export class APIStatusError extends NexusError {
   constructor(message: string, status?: number, responseBody?: unknown) {
@@ -110,10 +110,10 @@ export class NotFoundError extends APIStatusError {
 }
 
 /**
- * 409 — запрос с этим Idempotency-Key ещё выполняется на сервере. Если 409
- * вызван повтором самого SDK, SDK ждёт до ~2 минут, пока первый запрос
- * закончится. Повторите позже с тем же ключом: сервер вернёт результат первого
- * запроса.
+ * 409 — a request with this Idempotency-Key is still running on the server. If the 409
+ * was caused by the SDK's own retry, the SDK waits up to ~2 minutes for the first request
+ * to finish. Retry later with the same key: the server returns the result of the first
+ * request.
  */
 export class ConflictError extends APIStatusError {
   constructor(message: string, status?: number, responseBody?: unknown) {
@@ -122,7 +122,7 @@ export class ConflictError extends APIStatusError {
   }
 }
 
-/** 5xx — ошибка на стороне сервера (после повторов SDK). */
+/** 5xx — a server-side error (after the SDK's retries). */
 export class InternalServerError extends APIStatusError {
   constructor(message: string, status?: number, responseBody?: unknown) {
     super(message, status, responseBody);
@@ -131,9 +131,9 @@ export class InternalServerError extends APIStatusError {
 }
 
 /**
- * Ответа нет: не удалось подключиться или соединение оборвалось, повторы SDK
- * исчерпаны. Исходная причина — в `.cause`. Если запрос успел уйти, повторяйте
- * с тем же `idempotencyKey` — см. NexusError.idempotencyKey.
+ * No response: could not connect or the connection dropped, and the SDK's retries are
+ * exhausted. The original cause is in `.cause`. If the request was already sent, retry
+ * with the same `idempotencyKey` — see NexusError.idempotencyKey.
  */
 export class NetworkError extends NexusError {
   constructor(message: string, responseBody?: unknown) {
@@ -142,7 +142,7 @@ export class NetworkError extends NexusError {
   }
 }
 
-/** Истёк таймаут запроса (`timeoutMs`). */
+/** The request timeout (`timeoutMs`) expired. */
 export class APITimeoutError extends NetworkError {
   constructor(message: string, responseBody?: unknown) {
     super(message, responseBody);
@@ -151,8 +151,8 @@ export class APITimeoutError extends NetworkError {
 }
 
 /**
- * Ответ сервера не того формата: не JSON (например, HTML-страница прокси) или
- * без обязательного поля. `.responseBody` — начало тела ответа.
+ * The server response is in the wrong format: not JSON (for example, a proxy's HTML page)
+ * or missing a required field. `.responseBody` is the beginning of the response body.
  */
 export class APIResponseValidationError extends NexusError {
   constructor(message: string, status?: number, responseBody?: unknown) {
@@ -162,8 +162,8 @@ export class APIResponseValidationError extends NexusError {
 }
 
 /**
- * Ошибка, которую сервер прислал внутри SSE-стрима (после 200 OK).
- * `.responseBody` — событие целиком: `{ error: { message, type, code } }`.
+ * An error the server sent inside the SSE stream (after 200 OK).
+ * `.responseBody` is the whole event: `{ error: { message, type, code } }`.
  */
 export class StreamError extends NexusError {
   constructor(message: string, responseBody?: unknown) {
@@ -173,9 +173,9 @@ export class StreamError extends NexusError {
 }
 
 /**
- * Task.wait() превысил deadline без завершения задачи (client-side).
- * НЕ то же что серверный 504 — это локальный таймаут polling'а. Задача
- * продолжает идти: `.task` можно дождаться ещё раз, не создавая новую.
+ * Task.wait() passed the deadline before the task finished (client-side).
+ * NOT the same as a server 504: this is a local polling timeout. The task
+ * keeps running: you can wait for `.task` again without creating a new one.
  */
 export class TaskTimeoutError extends NexusError {
   constructor(message: string, responseBody?: unknown) {
@@ -185,8 +185,8 @@ export class TaskTimeoutError extends NexusError {
 }
 
 /**
- * Задача завершилась со status='failed' — провайдер не смог сгенерировать.
- * Деньги уже возвращены на ключ. См. `.taskId` и `.responseBody.error`.
+ * The task finished with status='failed' — the provider could not generate it.
+ * The money has already been refunded to the key. See `.taskId` and `.responseBody.error`.
  */
 export class TaskFailedError extends NexusError {
   constructor(message: string, responseBody?: unknown) {
@@ -196,8 +196,8 @@ export class TaskFailedError extends NexusError {
 }
 
 /**
- * Подпись вебхука не прошла проверку: нет заголовков, подпись не совпала или
- * запрос слишком старый. Такой запрос нужно отклонить (ответить 400).
+ * The webhook signature failed verification: the headers are missing, the signature does
+ * not match, or the request is too old. Reject such a request (respond with 400).
  */
 export class WebhookVerificationError extends NexusError {
   constructor(message: string) {

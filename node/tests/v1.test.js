@@ -1,7 +1,7 @@
 /**
  * Tests for the OpenAI-compatible /v1 resources (0.3.0): chat.completions
- * (обычный ответ и SSE-стрим), v1.models, v1.images, v1.videos и политика
- * повторов. Сеть не используется — fetch подменяется через ClientOptions.fetch.
+ * (regular response and SSE stream), v1.models, v1.images, v1.videos and the
+ * retry policy. The network is not used — fetch is replaced via ClientOptions.fetch.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -53,7 +53,7 @@ function sse(events, { done = true, sep = "\n" } = {}) {
   return out;
 }
 
-/** Response, тело которого отдаётся кусками заданного размера (в байтах). */
+/** A Response whose body is delivered in chunks of the given size (in bytes). */
 function chunkedResponse(text, size, { onCancel } = {}) {
   const bytes = new TextEncoder().encode(text);
   let offset = 0;
@@ -99,7 +99,7 @@ async function collect(stream) {
 }
 
 // ============================================================
-// Общее
+// General
 // ============================================================
 
 describe("basics", () => {
@@ -123,7 +123,7 @@ describe("basics", () => {
 });
 
 // ============================================================
-// chat.completions — без стрима
+// chat.completions — without streaming
 // ============================================================
 
 describe("chat.completions.create", () => {
@@ -164,9 +164,9 @@ describe("chat.completions.create", () => {
     assert.equal(calls[1].headers["Idempotency-Key"], "my-key-123");
   });
 
-  // Чат: 502/504 повторяем (прокси, сервер ещё работает). 500 — нет: он мог
-  // прийти после вызова модели. 503 — нет: повтор снова отправил бы запрос
-  // платному поставщику модели.
+  // Chat: 502/504 are retried (proxy, the server is still working). 500 is not:
+  // it may arrive after the model was called. 503 is not: a retry would send the
+  // request to the paid model provider again.
   for (const [status, expected] of [[500, 1], [502, 3], [503, 1], [504, 3]]) {
     it(`chat: HTTP ${status} → ${expected} attempt(s), same key`, async () => {
       const { fetchMock, calls } = mockFetch(() => json(status, { error: { message: "x" } }, { "retry-after": "0" }));
@@ -208,7 +208,7 @@ describe("chat.completions.create", () => {
 });
 
 // ============================================================
-// chat.completions — стрим
+// chat.completions — stream
 // ============================================================
 
 describe("chat.completions.create({ stream: true })", () => {
@@ -466,7 +466,7 @@ describe("v1 resources", () => {
 });
 
 // ============================================================
-// Обрыв долгого запроса после отправки, ключ в ошибках, отмена стрима
+// Dropped long request after sending, key in errors, stream cancellation
 // ============================================================
 
 import { getEventListeners } from "node:events";

@@ -1,23 +1,23 @@
 /**
- * NexusAPI клиент и Task-объект для Node 20+.
+ * NexusAPI client and Task object for Node 20+.
  *
- * Дизайн: OpenAI/Stripe-стиль, `client.<resource>.<verb>(...)`. Без зависимостей —
- * используется встроенный fetch.
+ * Design: OpenAI/Stripe style, `client.<resource>.<verb>(...)`. No dependencies:
+ * the built-in fetch is used.
  *
- * Ресурсы:
- * - нативный API: `videos`, `images`, `tasks`, `models` (`POST /generate`,
+ * Resources:
+ * - native API: `videos`, `images`, `tasks`, `models` (`POST /generate`,
  *   `GET /tasks/{id}`, `GET /public/models`);
- * - OpenAI-совместимый `/v1`: `chat.completions` (в том числе SSE-стрим) и
- *   `v1.models`, `v1.images`, `v1.videos` (см. ./v1.ts).
+ * - OpenAI-compatible `/v1`: `chat.completions` (including the SSE stream) and
+ *   `v1.models`, `v1.images`, `v1.videos` (see ./v1.ts).
  *
  * Reliability:
- * - **Retries on 5xx + 429 + network errors** — до `maxRetries` (дефолт 2)
- *   с экспоненциальным backoff (0.5s, 1s, 2s + jitter), Retry-After до 60 с.
- * - **Auto Idempotency-Key** — каждому POST автоматически проставляется UUID v4,
- *   если клиент не передал свой: повтор SDK не создаёт вторую задачу. Если
- *   повтор получил 409 «первый запрос ещё выполняется», SDK ждёт его ответ.
- *   Исключение — стрим чата: ключ уходит только если передан явно, а повтор
- *   делается только когда запрос не дошёл до сервера.
+ * - **Retries on 5xx + 429 + network errors** — up to `maxRetries` (default 2)
+ *   with exponential backoff (0.5s, 1s, 2s + jitter), Retry-After up to 60 s.
+ * - **Auto Idempotency-Key** — every POST automatically gets an `sdk-<uuid4>` key
+ *   unless the caller passes its own: an SDK retry does not create a second task. If
+ *   a retry gets 409 "the first request is still running", the SDK waits for its response.
+ *   The exception is the chat stream: the key is sent only if passed explicitly, and
+ *   a retry is made only when the request did not reach the server.
  */
 
 import {
@@ -71,14 +71,14 @@ import {
 const DEFAULT_BASE_URL = "https://nexusapi.dev";
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_RETRIES = 2;
-/** Переменные окружения, из которых клиент берёт ключ и адрес API. */
+/** Environment variables the client reads the API key and base URL from. */
 export const ENV_API_KEY = "NEXUSAPI_API_KEY";
 export const ENV_BASE_URL = "NEXUSAPI_BASE_URL";
-/** Версия SDK (уходит в User-Agent). Тест сверяет её с package.json. */
+/** SDK version (sent in User-Agent). A test checks it against package.json. */
 export const VERSION = "0.5.1";
 
 // ============================================================
-// Типы
+// Types
 // ============================================================
 
 export type TaskStatus = "pending" | "queued" | "processing" | "completed" | "failed";
@@ -97,11 +97,11 @@ export interface VideoCreateParams {
   prompt: string;
   duration?: number;
   aspect_ratio?: string;
-  /** Опционально. При повторе с тем же ключом возвращает тот же task_id
-   *  без второго списания. Если не передан — SDK сгенерит сам. См.
+  /** Optional. A retry with the same key returns the same task_id
+   *  without a second charge. If not passed, the SDK generates one. See
    *  docs.nexusapi.dev/concepts/idempotency. */
   idempotencyKey?: string;
-  /** Любые native-параметры (webhook_url, negative_prompt, image_url, video_urls, ...) */
+  /** Any native parameters (webhook_url, negative_prompt, image_url, video_urls, ...) */
   [extra: string]: unknown;
 }
 
@@ -109,24 +109,24 @@ export interface ImageGenerateParams {
   model: string;
   prompt: string;
   aspect_ratio?: string;
-  /** Если true (default) — SDK сам ждёт завершения; иначе возвращает pending Task */
+  /** If true (default), the SDK waits for completion itself; otherwise it returns a pending Task */
   wait?: boolean;
-  /** Таймаут polling'а в мс (только если wait=true). Дефолт 600000. */
+  /** Polling timeout in ms (only if wait=true). Default 600000. */
   timeout?: number;
-  /** Интервал polling'а в мс. Дефолт 1500. */
+  /** Polling interval in ms. Default 1500. */
   pollInterval?: number;
-  /** Опционально. Если не передан — SDK сгенерит сам. */
+  /** Optional. If not passed, the SDK generates one. */
   idempotencyKey?: string;
-  /** Любые native-параметры (image_url для edit и т.д.) */
+  /** Any native parameters (image_url for editing, etc.) */
   [extra: string]: unknown;
 }
 
 export interface WaitOptions {
-  /** Сколько ждать, мс. По умолчанию 600000. */
+  /** How long to wait, ms. Default 600000. */
   timeoutMs?: number;
-  /** Интервал опроса, мс. По умолчанию 3000. */
+  /** Polling interval, ms. Default 3000. */
   pollIntervalMs?: number;
-  /** Отмена ожидания (задача на сервере продолжит идти). */
+  /** Cancels the wait (the task keeps running on the server). */
   signal?: AbortSignal;
 }
 
@@ -143,7 +143,7 @@ export interface PricingOption {
   [k: string]: unknown;
 }
 
-/** Запись публичного каталога GET /public/models. */
+/** An entry of the public catalog GET /public/models. */
 export interface ModelInfo {
   id: string;
   name: string;
@@ -152,7 +152,7 @@ export interface ModelInfo {
   unit: PriceUnit;
   priceRub: number;
   pricingOptions?: PricingOption[];
-  /** Для LLM: цены за 1 млн токенов, ₽. */
+  /** For LLMs: prices per 1M tokens, ₽. */
   inputPriceRubPerMTokens?: number;
   outputPriceRubPerMTokens?: number;
   cacheReadPriceRubPerMTokens?: number;
@@ -163,21 +163,21 @@ export interface ModelInfo {
 }
 
 export interface ClientOptions {
-  /** Ключ API. По умолчанию — переменная окружения NEXUSAPI_API_KEY. */
+  /** API key. Defaults to the NEXUSAPI_API_KEY environment variable. */
   apiKey?: string;
-  /** По умолчанию NEXUSAPI_BASE_URL или https://nexusapi.dev. */
+  /** Defaults to NEXUSAPI_BASE_URL or https://nexusapi.dev. */
   baseUrl?: string;
   /**
-   * Таймаут запроса, мс (вместе с чтением ответа). Default 60000. Для
-   * POST /generate — не меньше 120000, для чата и /v1/images/generations —
-   * не меньше 600000 (их можно переопределить параметром `timeoutMs` метода).
+   * Request timeout, ms (including reading the response). Default 60000. For
+   * POST /generate it is at least 120000, for chat and /v1/images/generations at
+   * least 600000 (these can be overridden with the method's `timeoutMs` option).
    */
   timeoutMs?: number;
   /** Max retry attempts on 5xx/429/network errors. Default 2. 0 to disable. */
   maxRetries?: number;
-  /** Заголовки для каждого запроса. */
+  /** Headers for every request. */
   defaultHeaders?: Record<string, string>;
-  /** Свой fetch (прокси, тесты, undici Agent). Default = globalThis.fetch. */
+  /** Custom fetch (proxy, tests, undici Agent). Default = globalThis.fetch. */
   fetch?: typeof fetch;
 }
 
@@ -198,7 +198,7 @@ const STATUS_ERRORS: Record<number, ErrorClass> = {
   429: RateLimitError,
 };
 
-/** Сообщение об ошибке из тела ответа любой формы, не длиннее 500 символов. */
+/** Error message from a response body of any shape, at most 500 characters. */
 function errorMessage(body: unknown, text: string, status: number): string {
   let message: unknown;
   if (body && typeof body === "object" && !Array.isArray(body)) {
@@ -211,7 +211,7 @@ function errorMessage(body: unknown, text: string, status: number): string {
       } else if (Array.isArray(detail) && detail.length > 0) {
         const first = detail[0] as unknown;
         if (first && typeof first === "object") {
-          // Pydantic-валидация: [{ loc: [...], msg }]
+          // Pydantic validation: [{ loc: [...], msg }]
           const { loc, msg } = first as { loc?: unknown; msg?: unknown };
           const path = Array.isArray(loc) ? loc.slice(1).join(".") : "";
           message = `${path || "request"}: ${typeof msg === "string" ? msg : "invalid"}`;
@@ -255,7 +255,7 @@ function statusError(resp: Response, text: string, idempotencyKey?: string): API
     if (typeof d.code === "string") err.code = d.code;
     if (typeof d.type === "string") err.type = d.type;
     if (typeof d.param === "string") err.param = d.param;
-    // 504 у /v1/images: задача идёт и будет оплачена — её id.
+    // 504 from /v1/images: the task is running and will be charged; this is its id.
     if (typeof d.task_id === "string" && d.task_id) err.taskId = d.task_id;
   }
   return err;
@@ -288,8 +288,8 @@ function requireTaskId(data: unknown, idempotencyKey?: string): string {
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
-  // Срезаем завершающие "/" циклом, а не /\/+$/: у такого регэкспа
-  // квадратичное время на строках из множества "/" (CodeQL js/polynomial-redos).
+  // Strip trailing "/" with a loop, not /\/+$/: that regex takes quadratic
+  // time on strings of many "/" (CodeQL js/polynomial-redos).
   let end = baseUrl.length;
   while (end > 0 && baseUrl.charCodeAt(end - 1) === 47) end -= 1;
   let url = baseUrl.slice(0, end);
@@ -343,7 +343,7 @@ export class Task {
   error?: string;
   createdAt?: string;
 
-  // #private: не попадает в console.log / JSON и не тянет за собой клиент с ключом.
+  // #private: stays out of console.log / JSON and does not drag along the client with its key.
   readonly #client: NexusClient;
 
   constructor(client: NexusClient, init: TaskInit) {
@@ -382,7 +382,7 @@ export class Task {
     return Array.isArray(urls) ? urls : [];
   }
 
-  /** audio_urls[0] (Suno и др.) или audio_url. */
+  /** audio_urls[0] (Suno and others) or audio_url. */
   get audioUrl(): string | undefined {
     const urls = this.audioUrls;
     if (urls.length > 0) return urls[0];
@@ -395,7 +395,7 @@ export class Task {
     return Array.isArray(urls) ? urls : [];
   }
 
-  /** Данные задачи без ссылки на клиент — для JSON.stringify и логов. */
+  /** Task data without the client reference, for JSON.stringify and logs. */
   toJSON(): TaskInit {
     return {
       id: this.id,
@@ -418,14 +418,14 @@ export class Task {
   }
 
   /**
-   * Ожидает завершения задачи через polling. Временные ошибки опроса (сеть,
-   * 429, 5xx) пережидает до дедлайна.
+   * Waits for the task to finish by polling. Transient polling errors (network,
+   * 429, 5xx) are waited out until the deadline.
    *
-   * `wait(timeoutMs?, pollIntervalMs?)` или `wait({ timeoutMs, pollIntervalMs, signal })`.
+   * `wait(timeoutMs?, pollIntervalMs?)` or `wait({ timeoutMs, pollIntervalMs, signal })`.
    *
-   * @throws TaskTimeoutError если не дождались — задача продолжает идти, `.task`
-   *   можно дождаться ещё раз
-   * @throws TaskFailedError если статус стал failed
+   * @throws TaskTimeoutError if the wait timed out — the task keeps running, and `.task`
+   *   can be waited for again
+   * @throws TaskFailedError if the status became failed
    */
   async wait(timeoutOrOptions?: number | WaitOptions, pollIntervalMs?: number): Promise<this> {
     const opts: WaitOptions =
@@ -477,15 +477,15 @@ export class Task {
 // Resources
 // ============================================================
 
-/** Настройки одного вызова — второй аргумент любого метода. */
+/** Options for a single call: the second argument of any method. */
 export interface RequestOptions {
-  /** Отмена запроса (для wait/generate — и ожидания задачи). */
+  /** Cancels the request (for wait/generate, also the wait for the task). */
   signal?: AbortSignal;
-  /** Таймаут этого запроса, мс (вместе с чтением ответа). */
+  /** Timeout of this request, ms (including reading the response). */
   timeoutMs?: number;
-  /** Сколько раз повторить этот запрос при 429/5xx/сетевых ошибках. */
+  /** How many times to retry this request on 429/5xx/network errors. */
   maxRetries?: number;
-  /** Дополнительные заголовки этого запроса. */
+  /** Extra headers for this request. */
   headers?: Record<string, string>;
 }
 
@@ -579,20 +579,20 @@ class Models {
 }
 
 export interface UnwrapWebhookOptions extends VerifyWebhookOptions {
-  /** Секрет `whsec_…`. По умолчанию — секрет ключа этого клиента. */
+  /** The `whsec_…` secret. Defaults to the secret of this client's key. */
   secret?: string;
 }
 
 /**
- * Подпись вебхуков: секрет и проверка входящих запросов. Если сервис,
- * принимающий вебхуки, знает API-ключ — `client.webhooks.unwrap(body, headers)`.
- * Сервису без ключа — `unwrapWebhook(body, headers, secret)` с секретом из
+ * Webhook signatures: the secret and verification of incoming requests. If the service
+ * receiving webhooks knows the API key, use `client.webhooks.unwrap(body, headers)`.
+ * A service without the key uses `unwrapWebhook(body, headers, secret)` with the secret from
  * `client.webhooks.secret()`.
  */
 class Webhooks {
   constructor(private readonly client: NexusClient) {}
 
-  /** GET /webhooks/secret — секрет `whsec_…` для задач этого ключа. */
+  /** GET /webhooks/secret — the `whsec_…` secret for this key's tasks. */
   async secret(options: RequestOptions = {}): Promise<string> {
     const data = await this.client._request<{ secret?: unknown }>("GET", "/webhooks/secret", requestTransport(options));
     if (typeof data?.secret !== "string" || !data.secret) {
@@ -601,7 +601,7 @@ class Webhooks {
     return data.secret;
   }
 
-  /** Проверяет подпись и возвращает событие. `payload` — сырое тело запроса. */
+  /** Verifies the signature and returns the event. `payload` is the raw request body. */
   async unwrap(
     payload: WebhookPayload,
     headers: WebhookHeaders,
@@ -611,7 +611,7 @@ class Webhooks {
     return unwrapWebhook(payload, headers, secret ?? (await this.client._webhookSecret()), verify);
   }
 
-  /** Только проверка подписи (без разбора тела). */
+  /** Only verifies the signature (without parsing the body). */
   async verifySignature(
     payload: WebhookPayload,
     headers: WebhookHeaders,
@@ -626,22 +626,22 @@ class Webhooks {
 // NexusClient
 // ============================================================
 
-/** @internal Опции транспорта. */
+/** @internal Transport options. */
 export interface TransportOptions {
   body?: unknown;
   auth?: boolean;
   extraHeaders?: Record<string, string>;
-  /** Таймаут запроса, мс: для обычных запросов — вместе с чтением тела, для стрима — до заголовков. */
+  /** Request timeout, ms: includes reading the body; for a stream, only until the headers. */
   timeoutMs?: number;
-  /** Общий лимит вызова (по `clock.now()`): повторы и ожидания не выходят за него. */
+  /** Total limit for the call (by `clock.now()`): retries and waits do not go past it. */
   deadlineMs?: number;
-  /** Повторы — только в первые N мс вызова (чат: пока сервер держит замок ключа). */
+  /** Retries only within the first N ms of the call (chat: while the server holds the key lock). */
   retryWindowMs?: number;
   maxRetries?: number;
   retryStatuses?: ReadonlySet<number>;
   /**
-   * Повторять ли сетевые ошибки, когда запрос мог уже дойти до сервера.
-   * По умолчанию true, для стрима false.
+   * Whether to retry network errors when the request may have already reached the server.
+   * Default true, false for a stream.
    */
   retrySentErrors?: boolean;
   signal?: AbortSignal;
@@ -650,26 +650,26 @@ export interface TransportOptions {
 /** @internal */
 export interface SendResult {
   response: Response;
-  /** Тело ответа (для stream=false). */
+  /** Response body (for stream=false). */
   text: string;
   controller: AbortController;
   cleanup: () => void;
 }
 
-/** Настройки для `client.withOptions()`. */
+/** Options for `client.withOptions()`. */
 export interface ClientOverrides {
   timeoutMs?: number;
   maxRetries?: number;
-  /** Дополняют заголовки клиента. */
+  /** Added to the client's headers. */
   defaultHeaders?: Record<string, string>;
 }
 
 function envVar(name: string): string | undefined {
   try {
     const value = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
-    return value || undefined; // пустая переменная = не задана
+    return value || undefined; // an empty variable counts as unset
   } catch {
-    return undefined; // Deno без --allow-env и т.п.
+    return undefined; // Deno without --allow-env, etc.
   }
 }
 
@@ -679,7 +679,7 @@ function userAgent(): string {
 }
 
 export class NexusClient {
-  // #private: ключ не виден в console.log / util.inspect / JSON.
+  // #private: the key is not visible in console.log / util.inspect / JSON.
   readonly #apiKey: string;
   #webhookSecret?: Promise<string>;
   private readonly baseUrl: string;
@@ -692,16 +692,16 @@ export class NexusClient {
   readonly images: Images;
   readonly tasks: Tasks;
   readonly models: Models;
-  /** OpenAI-совместимый POST /v1/chat/completions. */
+  /** OpenAI-compatible POST /v1/chat/completions. */
   readonly chat: Chat;
-  /** OpenAI-совместимые /v1/models, /v1/images/generations, /v1/videos. */
+  /** OpenAI-compatible /v1/models, /v1/images/generations, /v1/videos. */
   readonly v1: V1;
-  /** Секрет и проверка подписи вебхуков. */
+  /** Webhook secret and signature verification. */
   readonly webhooks: Webhooks;
 
   /**
-   * @param opts.apiKey ключ API; по умолчанию — переменная окружения NEXUSAPI_API_KEY
-   * @param opts.baseUrl по умолчанию NEXUSAPI_BASE_URL или https://nexusapi.dev
+   * @param opts.apiKey API key; defaults to the NEXUSAPI_API_KEY environment variable
+   * @param opts.baseUrl defaults to NEXUSAPI_BASE_URL or https://nexusapi.dev
    */
   constructor(opts: ClientOptions = {}) {
     const apiKey = opts.apiKey ?? envVar(ENV_API_KEY);
@@ -729,11 +729,11 @@ export class NexusClient {
   }
 
   /**
-   * Копия клиента с другими настройками:
+   * A copy of the client with different options:
    * `client.withOptions({ maxRetries: 0, defaultHeaders: { "X-Trace": id } })`.
-   * Заголовки дополняют текущие. `timeoutMs` здесь — таймаут одной попытки;
-   * у POST /generate он не меньше 120 с, у чата и /v1/images — не меньше 600 с.
-   * Точный лимит на вызов — `{ timeoutMs }` вторым аргументом метода.
+   * The headers are added to the current ones. `timeoutMs` here is the timeout of one attempt;
+   * for POST /generate it is at least 120 s, for chat and /v1/images at least 600 s.
+   * For an exact limit per call, pass `{ timeoutMs }` as the method's second argument.
    */
   withOptions(overrides: ClientOverrides = {}): NexusClient {
     return new NexusClient({
@@ -746,30 +746,30 @@ export class NexusClient {
     });
   }
 
-  /** @internal Секрет вебхуков, вычисленный из ключа (кэшируется). */
+  /** @internal Webhook secret derived from the key (cached). */
   _webhookSecret(): Promise<string> {
     this.#webhookSecret ??= webhookSecretFromApiKey(this.#apiKey);
     return this.#webhookSecret;
   }
 
-  /** @internal Таймаут долгого /v1-запроса: явный или не меньше 600000 мс. */
+  /** @internal Timeout of a long /v1 request: the explicit one or at least 600000 ms. */
   _longTimeoutMs(override?: number): number {
     const value = override ?? Math.max(this.timeoutMs, DEFAULT_LONG_TIMEOUT_MS);
     validateTimeout("timeoutMs", value);
     return value;
   }
 
-  /** @internal Таймаут создания задачи (POST /generate, /v1/videos): не меньше 120000 мс. */
+  /** @internal Task creation timeout (POST /generate, /v1/videos): at least 120000 ms. */
   _generateTimeoutMs(): number {
     return Math.max(this.timeoutMs, DEFAULT_GENERATE_TIMEOUT_MS);
   }
 
   /**
    * @internal
-   * Отправляет запрос с повторами и возвращает успешный ответ.
-   * stream=false: таймаут и signal покрывают и чтение тела (оно в `text`).
-   * stream=true: таймаут действует только до заголовков, тело читает Stream;
-   * повтор при сетевой ошибке — только если запрос точно не ушёл.
+   * Sends the request with retries and returns a successful response.
+   * stream=false: the timeout and signal also cover reading the body (it is in `text`).
+   * stream=true: the timeout applies only until the headers, Stream reads the body;
+   * a network error is retried only if the request was definitely not sent.
    */
   async _send(method: string, path: string, opts: TransportOptions & { stream?: boolean } = {}): Promise<SendResult> {
     const {
@@ -786,26 +786,26 @@ export class NexusClient {
     validateMaxRetries(maxRetries);
     const retrySentErrors = opts.retrySentErrors ?? !stream;
     const url = `${this.baseUrl}${path}`;
-    // Порядок важен и регистр не важен: заголовки пользователя не перебивают
-    // ключ API; Idempotency-Key ресурсы уже свели к одному значению.
+    // Order matters, case does not: user headers do not override the API key;
+    // the resources have already reduced Idempotency-Key to a single value.
     const headers: Record<string, string> = {};
     setHeader(headers, "User-Agent", userAgent());
     for (const [name, value] of Object.entries(this.defaultHeaders)) setHeader(headers, name, value);
     for (const [name, value] of Object.entries(extraHeaders ?? {})) setHeader(headers, name, value);
     if (body !== undefined) setHeader(headers, "Content-Type", "application/json");
     if (auth) setHeader(headers, "Authorization", `Bearer ${this.#apiKey}`);
-    // Недопустимое значение заголовка — ошибка в данных, а не сеть: бросаем до цикла.
+    // An invalid header value is a data error, not a network one: throw before the loop.
     new Headers(headers);
     const idempotencyKey = getHeader(headers, "Idempotency-Key");
-    // Сериализуем один раз и до цикла: ошибка в данных — не повод для повторов.
+    // Serialize once, before the loop: a data error is no reason to retry.
     const payload = body !== undefined ? JSON.stringify(body) : undefined;
 
     const startedAt = clock.now();
     const { deadlineMs } = opts;
     const windowEnd = opts.retryWindowMs !== undefined ? startedAt + opts.retryWindowMs : undefined;
     /**
-     * Можно ли ещё повторить через `delay` мс: сам повтор, а не только решение о нём,
-     * должен попасть в окно повторов и в общий лимит вызова.
+     * Whether a retry after `delay` ms is still possible: the retry itself, not just the
+     * decision to make it, must fit in the retry window and the total limit for the call.
      */
     const allows = (delay: number): boolean => {
       const now = clock.now();
@@ -817,7 +817,7 @@ export class NexusClient {
     let attempt = 0;
     let conflictAttempt = 0;
     let conflictDeadline: number | undefined;
-    // Цикл retries — выходим либо через return (success), либо через throw.
+    // Retry loop: exits either via return (success) or via throw.
     // eslint-disable-next-line no-constant-condition
     while (true) {
       const controller = new AbortController();
@@ -842,12 +842,12 @@ export class NexusClient {
           body: payload,
           signal: controller.signal,
         });
-        // Тело читаем под тем же таймаутом и signal (кроме удачного стрима).
+        // Read the body under the same timeout and signal (except for a successful stream).
         if (!stream || !resp.ok) text = await resp.text();
       } catch (e) {
         clearTimeout(timeoutHandle);
         cleanup();
-        // Отмена пользователем — не повторяем, пробрасываем как есть (AbortError).
+        // Cancelled by the user: do not retry, rethrow as is (AbortError).
         if (signal?.aborted) throw e;
         const notSent = isNotSentError(e);
         const delay = backoffDelayMs(attempt);
@@ -870,8 +870,8 @@ export class NexusClient {
         }
       }
 
-      // 409 после повтора самого SDK: первый запрос с этим ключом ещё выполняется
-      // на сервере. Ждём его сохранённый ответ, а не сдаёмся.
+      // 409 after the SDK's own retry: the first request with this key is still running
+      // on the server. Wait for its saved response instead of giving up.
       if (resp.status === 409 && idempotencyKey && attempt > 0 && !stream) {
         const now = clock.now();
         conflictDeadline ??= now + CONFLICT_WAIT_BUDGET_MS;

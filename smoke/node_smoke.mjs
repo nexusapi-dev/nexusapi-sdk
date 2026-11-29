@@ -1,19 +1,19 @@
 /**
- * Смоук-тест Node SDK против живого API.
+ * Smoke test of the Node SDK against the live API.
  *
  *   export NEXUSAPI_API_KEY=...
  *   (cd node && npm ci && npm run build)
- *   node smoke/node_smoke.mjs            # бесплатные проверки
- *   node smoke/node_smoke.mjs --paid     # + платные, около 1 ₽
+ *   node smoke/node_smoke.mjs            # free checks
+ *   node smoke/node_smoke.mjs --paid     # + paid ones, about 1 ₽
  *
- * Берёт SDK из ./node/dist (текущий код репозитория). Ключ не печатает.
- * Код выхода 0 — все проверки прошли.
+ * Uses the SDK from ./node/dist (the current code in the repository). Does not
+ * print the key. Exit code 0 means all checks passed.
  */
 import { randomUUID } from "node:crypto";
 import { NexusClient, NotFoundError, VERSION, webhookSecretFromApiKey } from "../node/dist/index.js";
 
-const CHAT_MODEL = "gpt-6-luna"; // самая дешёвая текстовая модель
-const IMAGE_MODEL = "nano-banana"; // самая дешёвая картинка (0,8 ₽)
+const CHAT_MODEL = "gpt-6-luna"; // the cheapest text model
+const IMAGE_MODEL = "nano-banana"; // the cheapest image model (0.8 ₽)
 const paid = process.argv.includes("--paid");
 const apiKey = process.env.NEXUSAPI_API_KEY;
 if (!apiKey) {
