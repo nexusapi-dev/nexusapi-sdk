@@ -24,7 +24,7 @@ class Videos(_Resource):
         """Создаёт видео-задачу. Возвращает Task в статусе pending.
 
         Args:
-            model: ID модели (например, "veo-3-fast"). См. client.models.list().
+            model: ID модели (например, "kling-v4"). См. client.models.list().
             prompt: Текстовое описание.
             duration: Длительность в секундах. None — дефолт модели.
             aspect_ratio: "16:9" / "9:16" / "1:1" / etc. None — дефолт модели.

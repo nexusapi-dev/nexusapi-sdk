@@ -22,7 +22,7 @@ Reliability:
 Sync пример:
     from nexusapi import NexusClient
     with NexusClient(api_key="...") as client:
-        task = client.videos.create(model="veo-3-fast", prompt="a cat", duration=8)
+        task = client.videos.create(model="kling-v4", prompt="a cat", duration=5)
         task.wait()
         print(task.video_url)
 
@@ -38,7 +38,7 @@ Async пример:
 
     async def main():
         async with AsyncNexusClient(api_key="...") as client:
-            task = await client.videos.create(model="veo-3-fast", prompt="a cat", duration=8)
+            task = await client.videos.create(model="kling-v4", prompt="a cat", duration=5)
             await task.wait()
             print(task.video_url)
 

@@ -13,7 +13,7 @@ def main() -> None:
         print("image:", image.image_url)
 
         # Видео: create() сразу возвращает задачу, ждём отдельно.
-        task = client.videos.create(model="veo-3-fast", prompt="Кот играет на пианино", duration=8)
+        task = client.videos.create(model="kling-v4", prompt="Кот играет на пианино", duration=5)
         print("video task:", task.id)
         task.wait(timeout=600)
         print("video:", task.video_url)

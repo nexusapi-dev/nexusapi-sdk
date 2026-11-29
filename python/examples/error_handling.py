@@ -25,7 +25,7 @@ def create_video(client: NexusClient, order_id: str) -> Task:
     for attempt in range(5):
         try:
             return client.videos.create(
-                model="veo-3-fast", prompt="Кот играет на пианино", duration=8, idempotency_key=key,
+                model="kling-v4", prompt="Кот играет на пианино", duration=5, idempotency_key=key,
             )
         except NetworkError as e:
             print(f"нет ответа, повторяю с тем же ключом {e.idempotency_key}")

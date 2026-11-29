@@ -13,7 +13,7 @@ Quickstart — sync:
         print(img.image_url)
 
         # Video (получаем Task, ждём отдельно)
-        task = client.videos.create(model="veo-3-fast", prompt="a cat", duration=8)
+        task = client.videos.create(model="kling-v4", prompt="a cat", duration=5)
         task.wait()
         print(task.video_url)
 
@@ -40,7 +40,7 @@ Quickstart — async:
     async def main():
         async with AsyncNexusClient(api_key="...") as client:
             task = await client.videos.create(
-                model="veo-3-fast", prompt="a cat", duration=8,
+                model="kling-v4", prompt="a cat", duration=5,
             )
             await task.wait()
             print(task.video_url)

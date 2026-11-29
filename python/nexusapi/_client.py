@@ -299,7 +299,7 @@ class AsyncNexusClient(_ClientBase):
     Использование:
 
         async with AsyncNexusClient() as client:  # ключ из NEXUSAPI_API_KEY
-            task = await client.videos.create(model="veo-3-fast", prompt="...")
+            task = await client.videos.create(model="kling-v4", prompt="...")
             await task.wait()
             print(task.video_url)
 
