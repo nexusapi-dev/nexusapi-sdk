@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexusapi-sdk"
-version = "0.5.1"
+version = "0.5.2"
 description = "Python SDK for NexusAPI: video, image and text models through one API (Kling, Seedance, Wan, Nano-Banana, Midjourney, Claude, GPT). OpenAI-compatible /v1 with streaming, sync and async clients, automatic retries and idempotency keys."
 readme = "README.md"
 requires-python = ">=3.10"

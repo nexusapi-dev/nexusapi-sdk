@@ -3,7 +3,9 @@
 The Python (`nexusapi-sdk` on PyPI) and Node (`nexusapi-sdk` on npm) SDKs are
 released together with the same version numbers. [SemVer](https://semver.org/).
 
-## Unreleased
+## 0.5.2 — 2026-11-30
+
+No changes to the public API; upgrading from 0.5.1 needs no code changes.
 
 Changed:
 
