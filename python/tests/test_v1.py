@@ -6,18 +6,18 @@ chat.completions (обычный ответ и SSE-стрим), v1.models, v1.im
 from __future__ import annotations
 
 import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
-import pytest
-
 import nexusapi.client as cm
+import pytest
 from nexusapi import (
     APITimeoutError,
     AsyncNexusClient,
-    InternalServerError,
     AsyncStream,
     ConflictError,
+    InternalServerError,
     NetworkError,
     NexusClient,
     NexusError,
@@ -169,7 +169,9 @@ def test_chat_retry_policy(no_sleep):
         calls = {"n": 0}
         keys: set[str] = set()
 
-        def handler(request: httpx.Request, status=status) -> httpx.Response:
+        def handler(
+            request: httpx.Request, status: int = status, calls: dict[str, int] = calls, keys: set[str] = keys,
+        ) -> httpx.Response:
             calls["n"] += 1
             keys.add(request.headers["idempotency-key"])
             return httpx.Response(status, json={"error": {"message": "x"}})
@@ -265,8 +267,7 @@ def test_chat_stream_server_error_event_raises():
     stream = _client(handler).chat.completions.create(model="m", messages=[], stream=True)
     got = []
     with pytest.raises(StreamError) as excinfo:
-        for c in stream:
-            got.append(c)
+        got.extend(stream)
     assert len(got) == 1
     assert "No funds were charged" in str(excinfo.value)
     assert excinfo.value.response_body["error"]["code"] == "text_generation_failed"

@@ -20,7 +20,8 @@
     ├── TaskFailedError             задача завершилась с ошибкой
     └── WebhookVerificationError    подпись вебхука не прошла проверку
 """
-from typing import Any, Mapping, Optional
+from collections.abc import Mapping
+from typing import Any
 
 
 class NexusError(Exception):
@@ -44,11 +45,11 @@ class NexusError(Exception):
     def __init__(
         self,
         message: str,
-        status_code: Optional[int] = None,
-        response_body: Optional[Any] = None,
-        idempotency_key: Optional[str] = None,
-        headers: Optional[Mapping[str, str]] = None,
-        request_id: Optional[str] = None,
+        status_code: int | None = None,
+        response_body: Any | None = None,
+        idempotency_key: str | None = None,
+        headers: Mapping[str, str] | None = None,
+        request_id: str | None = None,
     ):
         super().__init__(message)
         self.message = message
@@ -57,10 +58,10 @@ class NexusError(Exception):
         self.idempotency_key = idempotency_key
         self.headers = headers
         self.request_id = request_id
-        self.code: Optional[str] = None
-        self.type: Optional[str] = None
-        self.param: Optional[str] = None
-        self.task_id: Optional[str] = None
+        self.code: str | None = None
+        self.type: str | None = None
+        self.param: str | None = None
+        self.task_id: str | None = None
         self.task: Any = None
 
     def __repr__(self) -> str:
@@ -79,7 +80,7 @@ class AuthenticationError(APIStatusError):
     """401 — ключ невалидный или отозван (или ключа нет при создании клиента)."""
 
 
-class PermissionError(APIStatusError):  # noqa: A001 — экспортируется как NexusPermissionError
+class PermissionError(APIStatusError):
     """403 — ограничения ключа (IP / allowed_models)."""
 
 
@@ -135,7 +136,7 @@ class StreamError(NexusError):
     """
 
 
-class TimeoutError(NexusError):  # noqa: A001 — экспортируется как NexusTimeoutError
+class TimeoutError(NexusError):
     """Task.wait() превысил deadline без завершения задачи (client-side).
 
     Задача при этом продолжает выполняться: `.task_id` / `.task` — чтобы

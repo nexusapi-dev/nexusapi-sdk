@@ -15,11 +15,12 @@ import pathlib
 import sys
 import time
 import uuid
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "python"))
 
-from nexusapi import (  # noqa: E402
+from nexusapi import (
     NexusClient,
     NotFoundError,
     __version__,

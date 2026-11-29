@@ -7,13 +7,12 @@
 """
 from __future__ import annotations
 
-import asyncio
 import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 import pytest
-
 from nexusapi import (
     AsyncNexusClient,
     AuthenticationError,
@@ -25,7 +24,6 @@ from nexusapi import (
     TaskFailedError,
     ValidationError,
 )
-
 
 # ============================================================
 # Helpers
@@ -341,7 +339,7 @@ def test_context_manager_closes_http():
     with client as c:
         assert c is client
     # Calling on a closed client raises
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError, match="closed"):
         client.tasks.get("x")
 
 

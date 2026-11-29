@@ -69,18 +69,22 @@ from .errors import (
     NetworkError,
     NexusError,
     NotFoundError,
-    PermissionError as NexusPermissionError,
     RateLimitError,
     StreamError,
     TaskFailedError,
-    TimeoutError as NexusTimeoutError,
     ValidationError,
     WebhookVerificationError,
+)
+from .errors import (
+    PermissionError as NexusPermissionError,
+)
+from .errors import (
+    TimeoutError as NexusTimeoutError,
 )
 
 __version__ = "0.5.0"
 
-__all__ = [
+__all__ = [  # noqa: RUF022 — сгруппировано по смыслу
     # Clients
     "NexusClient",
     "AsyncNexusClient",
