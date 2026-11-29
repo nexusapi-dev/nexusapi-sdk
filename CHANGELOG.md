@@ -1,198 +1,216 @@
 # Changelog
 
-Версии Python (`nexusapi-sdk` на PyPI) и Node (`nexusapi-sdk` на npm) выходят
-вместе и с одинаковыми номерами. [SemVer](https://semver.org/).
+The Python (`nexusapi-sdk` on PyPI) and Node (`nexusapi-sdk` on npm) SDKs are
+released together with the same version numbers. [SemVer](https://semver.org/).
 
-## Не выпущено
+## Unreleased
 
-Изменено (публичный API тот же):
+Changed (the public API is the same):
 
-- Python: `client.py` (2 226 строк) разбит на модули: `_client.py` — клиенты и
-  отправка запросов, `resources/` — `videos`, `images`, `chat`, `v1` и
-  остальные ресурсы, `_tasks.py`, `_streaming.py`, `_http.py`. Импорты
-  `from nexusapi import ...` и `from nexusapi.client import ...` работают как
-  раньше.
-- README репозитория и пакетов — на английском; документация на русском —
-  [docs.nexusapi.dev/sdks](https://docs.nexusapi.dev/sdks/).
-- В README, примерах и докстрингах вместо снятой из каталога `veo-3-fast` —
-  `kling-v4`. Исправлены примеры, которые API отклонил бы: «картинка в видео»
-  теперь на Seedance со `start_image_url`, правка изображения — с
-  `image_urls`.
-- CI проверяет Python-код линтером ruff (версия закреплена, настройки — в
-  `ruff.toml`); аннотации переведены на синтаксис Python 3.10 (`X | None`).
+- Python: `client.py` (2,226 lines) is split into modules: `_client.py` (the
+  clients and request sending), `resources/` (`videos`, `images`, `chat`, `v1`
+  and the other resources), `_tasks.py`, `_streaming.py`, `_http.py`. Imports
+  `from nexusapi import ...` and `from nexusapi.client import ...` work as
+  before.
+- The repository and package READMEs are in English; the Russian
+  documentation is at [docs.nexusapi.dev/sdks](https://docs.nexusapi.dev/sdks/).
+- README, examples and docstrings use `kling-v4` instead of `veo-3-fast`,
+  which is no longer in the catalog. Examples the API would reject are fixed:
+  image-to-video now uses Seedance with `start_image_url`, image editing
+  passes `image_urls`.
+- CI lints the Python code with ruff (pinned version, settings in
+  `ruff.toml`); annotations use the Python 3.10 syntax (`X | None`).
 
 ## 0.5.0 — 2026-11-28
 
-Добавлено (обратно совместимо с 0.4.0):
+Added (backward compatible with 0.4.0):
 
-- Помощники стрима чата: `stream.text()` — весь текст ответа,
-  `stream.final_completion()` / `stream.finalCompletion()` — обычный ответ
-  `chat.completion` по тем же правилам, что сервер собирает обычный ответ: текст,
-  reasoning, refusal, logprobs, вызовы инструментов (аргументы собираются из
-  кусков), `finish_reason` и `usage`. Учитывают чанки, уже прочитанные в цикле;
-  повторный вызов возвращает то же; ошибку стрима бросают снова.
-- Примеры: `python/examples/` и `node/examples/` (картинка и видео, чат и
-  стрим, обработка ошибок с повтором по ключу, приём вебхуков, параллельные
-  запросы). CI проверяет их типы.
-- Смоук-тест против живого API: `smoke/` (бесплатные проверки и платные
-  на ~1 ₽ с флагом `--paid`).
-- GitHub Releases создаются автоматически при публикации, с заметками из
-  CHANGELOG и файлами пакета.
-- Примеры вебхуков устойчивы к оборванным и медленным запросам и ограничивают
-  размер тела.
+- Chat stream helpers: `stream.text()` returns the whole reply text;
+  `stream.final_completion()` / `stream.finalCompletion()` returns a regular
+  `chat.completion` response, assembled by the same rules the server uses for
+  a regular response: text, reasoning, refusal, logprobs, tool calls
+  (arguments joined from chunks), `finish_reason` and `usage`. They include
+  chunks already read in a loop; a second call returns the same result; a
+  stream error is raised again.
+- Examples: `python/examples/` and `node/examples/` (image and video, chat and
+  streaming, error handling with a retry by key, receiving webhooks,
+  concurrent requests). CI type-checks them.
+- A smoke test against the live API: `smoke/` (free checks, and paid ones for
+  about 1 ₽ with `--paid`).
+- GitHub Releases are created automatically on publishing, with notes from
+  the CHANGELOG and the package files.
+- The webhook examples withstand truncated and slow requests and limit the
+  body size.
 
-Изменено:
+Changed:
 
-- Сервер держит замок Idempotency-Key 15 минут (было 10), поэтому окно
-  повторов чата расширено до 14 минут (было 9).
+- The server now holds the Idempotency-Key lock for 15 minutes (was 10), so
+  the chat retry window is extended to 14 minutes (was 9).
 
-Исправлено:
+Fixed:
 
-- Повтор чата мог уйти позже окна: проверялось только время решения, без паузы
-  перед повтором (Retry-After до 60 с). Теперь в окно должен попасть сам повтор.
-- Node: дедлайны вызова и окно повторов считаются по монотонным часам
-  (`performance.now()`), перевод системного времени их не сдвигает.
+- A chat retry could go out after the window closed: only the time of the
+  decision was checked, not the pause before the retry (Retry-After up to
+  60 s). Now the retry itself has to fall inside the window.
+- Node: call deadlines and the retry window use a monotonic clock
+  (`performance.now()`), so changing the system time does not shift them.
 
 ## 0.4.0 — 2026-11-28
 
-### Миграция с 0.3.x
+### Migrating from 0.3.x
 
-- **Python ≥ 3.10, Node.js ≥ 20.** Python 3.9 и Node 18 больше не
-  поддерживаются (у обоих закончилась поддержка от сообщества).
-- **Python, типы:** ответы `/v1` и `models.list()` описаны TypedDict
-  (`nexusapi.types`). Во время выполнения это те же dict, но под mypy/pyright
-  теперь ошибка:
-  - передать ответ туда, где ждут `dict[str, Any]` / `list[dict[str, Any]]`;
-  - обратиться через `[...]` к полю, которого нет в TypedDict (`.get()` работает);
-  - `url: str = video["url"]` — поле `Optional[str]`.
+- **Python ≥ 3.10, Node.js ≥ 20.** Python 3.9 and Node 18 are no longer
+  supported (community support for both has ended).
+- **Python, types:** `/v1` and `models.list()` responses are described with
+  TypedDict (`nexusapi.types`). At runtime they are the same dicts, but
+  mypy/pyright now report an error when you:
+  - pass a response where `dict[str, Any]` / `list[dict[str, Any]]` is
+    expected;
+  - use `[...]` on a field that is not in the TypedDict (`.get()` works);
+  - write `url: str = video["url"]`: the field is `Optional[str]`.
 
-  Используйте типы из `nexusapi.types`, `Mapping[str, Any]` или `.get()`.
-- **`api_key=""`** теперь ошибка, как и раньше; ключ из `NEXUSAPI_API_KEY`
-  берётся только если `api_key` не передан (None).
-- **Повторы:** сервер теперь привязывает Idempotency-Key к задаче, поэтому SDK
-  повторяет с тем же ключом то, что раньше не повторял: 502/503/504 и обрыв у
-  `v1.images.generate`, 502/504 и обрыв у чата (только в первые 9 минут
-  вызова). Второго списания с баланса это не создаёт. У чата SDK больше не
-  повторяет 503: такой повтор заново отправлял запрос платному поставщику
-  модели. 500 у чата и `v1.images` не повторяется.
-- **Таймауты:** явный `timeout=` / `timeoutMs` у метода — теперь общий лимит
-  на вызов вместе с повторами; таймаут клиента — на одну попытку.
-- Иерархия ошибок расширена, но совместима: всё по-прежнему `NexusError`, а
-  HTTP-ошибки теперь ещё и `APIStatusError`.
+  Use the types from `nexusapi.types`, `Mapping[str, Any]` or `.get()`.
+- **`api_key=""`** is an error, as before; the key from `NEXUSAPI_API_KEY` is
+  used only when `api_key` is not passed (None).
+- **Retries:** the server now binds the Idempotency-Key to the task, so the
+  SDK retries with the same key what it did not retry before: 502/503/504 and
+  dropped connections for `v1.images.generate`, 502/504 and dropped
+  connections for chat (only in the first 9 minutes of the call). This does
+  not charge the balance twice. Chat no longer retries 503: such a retry sent
+  the request to the paid model provider again. 500 is not retried for chat
+  and `v1.images`.
+- **Timeouts:** an explicit `timeout=` / `timeoutMs` on a method is now the
+  total limit for the call, retries included; the client timeout applies to
+  a single attempt.
+- The error hierarchy is extended but compatible: everything is still a
+  `NexusError`, and HTTP errors are now also `APIStatusError`.
 
-### Добавлено
+### Added
 
-- Ключ и адрес API из переменных окружения `NEXUSAPI_API_KEY` и
-  `NEXUSAPI_BASE_URL`: `NexusClient()` без аргументов.
-- `default_headers` / `defaultHeaders`; Python — `http_client=` (свой
-  httpx-клиент: прокси, TLS, лимиты).
-- `with_options(...)` / `withOptions(...)` — копия клиента с другим
-  таймаутом, числом повторов и заголовками. Node: второй аргумент
-  `{ signal, timeoutMs, maxRetries, headers }` у каждого метода.
-- Ошибки: `APIStatusError` (база HTTP-ошибок), `InternalServerError` (5xx),
-  `APITimeoutError` (подкласс `NetworkError`), `WebhookVerificationError`;
-  поля `request_id` / `requestId` (из `X-Request-Id`), `code`, `type`, `param`;
-  у 504 от `/v1/images` — `task_id` / `taskId` задачи, которая ещё идёт.
-- Вебхуки: проверка подписи `X-Nexus-Signature` (HMAC-SHA256 + timestamp):
-  `client.webhooks.unwrap(body, headers)`, `client.webhooks.secret()`, отдельные
-  функции `nexusapi.webhooks.unwrap/verify_signature` (Python) и
+- The API key and base URL from the `NEXUSAPI_API_KEY` and
+  `NEXUSAPI_BASE_URL` environment variables: `NexusClient()` with no
+  arguments.
+- `default_headers` / `defaultHeaders`; Python: `http_client=` (your own
+  httpx client: proxies, TLS, limits).
+- `with_options(...)` / `withOptions(...)`: a copy of the client with a
+  different timeout, number of retries and headers. Node: a second argument
+  `{ signal, timeoutMs, maxRetries, headers }` on every method.
+- Errors: `APIStatusError` (the base of HTTP errors), `InternalServerError`
+  (5xx), `APITimeoutError` (a subclass of `NetworkError`),
+  `WebhookVerificationError`; the fields `request_id` / `requestId` (from
+  `X-Request-Id`), `code`, `type`, `param`; on a 504 from `/v1/images`,
+  `task_id` / `taskId` of the task that is still running.
+- Webhooks: verification of the `X-Nexus-Signature` signature (HMAC-SHA256 +
+  timestamp): `client.webhooks.unwrap(body, headers)`,
+  `client.webhooks.secret()`, and the standalone functions
+  `nexusapi.webhooks.unwrap/verify_signature` (Python) and
   `unwrapWebhook/verifyWebhookSignature/webhookSecretFromApiKey` (Node).
-- Python: типы ответов `nexusapi.types`, пакет проходит `mypy --strict`;
-  `Task` сериализуется pickle (без клиента); User-Agent с версией Python.
-- Node: сборки ESM и CommonJS (`require("nexusapi-sdk")`), проверены
-  arethetypeswrong и publint; работает под браузер/edge без `node:` импортов;
-  User-Agent с версией Node.
+- Python: response types in `nexusapi.types`, the package passes
+  `mypy --strict`; `Task` can be pickled (without the client); the
+  User-Agent includes the Python version.
+- Node: ESM and CommonJS builds (`require("nexusapi-sdk")`), checked with
+  arethetypeswrong and publint; works in browsers and edge runtimes without
+  `node:` imports; the User-Agent includes the Node version.
 
 ## 0.3.1 — 2026-11-28
 
-Исправления надёжности по аудиту; публичный интерфейс 0.3.0 не меняется.
+Reliability fixes from an audit; the 0.3.0 public interface is unchanged.
 
-Деньги и задачи:
-- Если повтор самого SDK получил 409 «первый запрос с этим ключом ещё
-  выполняется», SDK ждёт его сохранённый ответ (до 2 минут), а не бросает
-  `ConflictError`. Раньше медленный `POST /generate` мог оставить оплаченную
-  задачу без task_id у пользователя.
-- `POST /generate` и `/v1/videos` ждут ответа не меньше 120 с (часть моделей
-  до ответа проверяет входные файлы до 90 с), а не 60.
-- `images.generate` по умолчанию ждёт до 600 с (Seedream Pro идёт до 540 с).
-- `task.wait()` и `v1.videos.wait()` пережидают временные ошибки опроса (сеть,
-  429, 5xx); ошибки ожидания несут `task_id`/`task` (`taskId`/`task` в Node),
-  чтобы задачу можно было дождаться, а не создавать заново.
-- Сообщения об ошибках больше не обещают безопасный повтор там, где сервер не
-  сохраняет ответ (5xx, стрим чата).
+Money and tasks:
+- If the SDK's own retry gets a 409 "the first request with this key is still
+  running", the SDK waits for its saved response (up to 2 minutes) instead of
+  raising `ConflictError`. Before, a slow `POST /generate` could leave the
+  user with a paid task and no task_id.
+- `POST /generate` and `/v1/videos` wait at least 120 s for a response (some
+  models check input files for up to 90 s before responding), not 60.
+- `images.generate` waits up to 600 s by default (Seedream Pro takes up to
+  540 s).
+- `task.wait()` and `v1.videos.wait()` ride out temporary polling errors
+  (network, 429, 5xx); waiting errors carry `task_id`/`task` (`taskId`/`task`
+  in Node), so the task can be awaited instead of created again.
+- Error messages no longer promise a safe retry where the server does not
+  save the response (5xx, chat streaming).
 
-Надёжность:
-- Retry-After: секунды, HTTP-дата и `retry-after-ms`; отрицательные,
-  бесконечные и больше 60 с значения игнорируются (раньше Python падал на
-  `-1`, а `3600` означал час ожидания).
-- Ответ не в JSON (например, HTML-страница прокси) или без `task_id` —
-  новое исключение `APIResponseValidationError` вместо `JSONDecodeError` /
-  `KeyError` / `SyntaxError`.
-- Разбор ошибок не падает на нестандартных телах, сообщение обрезается до
-  500 символов; у ошибок есть `headers`.
-- id задачи экранируется в URL (`tasks.get`).
-- Проверка до отправки: длина `idempotency_key` (8–256), `base_url` должен
-  быть http(s); `base_url` с `/v1` на конце исправляется с предупреждением.
-- Python: `with NexusClient(...) as c` типизирован; повторы логируются на INFO;
-  свойства задачи не падают на результате не-dict; `audio_url`/`audio_urls`.
-- Node: `timeoutMs` и `signal` покрывают чтение тела ответа и паузы между
-  повторами; API-ключ не виден в `console.log`/`util.inspect`;
-  `JSON.stringify(task)` работает; у `NetworkError` есть `cause`; ключ
-  идемпотентности без статического `node:crypto` (сборка под браузер/edge);
-  `signal` больше не попадает в тело запроса `v1.images`/`v1.videos`;
-  `task.wait({ timeoutMs, pollIntervalMs, signal })`; `audioUrl`/`audioUrls`.
+Reliability:
+- Retry-After: seconds, an HTTP date and `retry-after-ms`; negative,
+  infinite and over-60-s values are ignored (before, Python crashed on `-1`,
+  and `3600` meant an hour of waiting).
+- A response that is not JSON (for example, a proxy's HTML page) or has no
+  `task_id` raises the new `APIResponseValidationError` instead of
+  `JSONDecodeError` / `KeyError` / `SyntaxError`.
+- Error parsing does not crash on non-standard bodies, the message is cut to
+  500 characters; errors have `headers`.
+- The task id is escaped in the URL (`tasks.get`).
+- Checks before sending: the `idempotency_key` length (8–256), `base_url`
+  must be http(s); a `base_url` ending in `/v1` is fixed with a warning.
+- Python: `with NexusClient(...) as c` is typed; retries are logged at INFO;
+  task properties do not crash on a non-dict result; `audio_url`/`audio_urls`.
+- Node: `timeoutMs` and `signal` cover reading the response body and the
+  pauses between retries; the API key is hidden from
+  `console.log`/`util.inspect`; `JSON.stringify(task)` works; `NetworkError`
+  has `cause`; the idempotency key needs no static `node:crypto` (builds for
+  browsers and edge runtimes); `signal` no longer ends up in the request body
+  of `v1.images`/`v1.videos`; `task.wait({ timeoutMs, pollIntervalMs, signal })`;
+  `audioUrl`/`audioUrls`.
 
-Выпуск:
-- Публикация запускает полный CI и проверяет, что тег на `main`; сборка
-  npm-пакета отделена от задачи с правом публикации; Actions закреплены по SHA.
-- Python: лицензия в формате PEP 639, `httpx < 1`, классификатор 3.14.
+Release process:
+- Publishing runs the full CI and checks that the tag is on `main`; building
+  the npm package is separated from the job that has publishing rights;
+  Actions are pinned by SHA.
+- Python: the license in the PEP 639 format, `httpx < 1`, the 3.14
+  classifier.
 
 ## 0.3.0
 
-Добавлено (обратно совместимо с 0.2.0):
+Added (backward compatible with 0.2.0):
 
-- `client.chat.completions.create(...)` — `POST /v1/chat/completions`, ответ в
-  формате OpenAI; `stream=True` / `stream: true` — SSE-стрим чанков
-  (`Stream` / `AsyncStream` в Python, `Stream` в Node).
-- `client.v1` — OpenAI-совместимые эндпоинты: `v1.models.list()`
+- `client.chat.completions.create(...)`: `POST /v1/chat/completions`, the
+  response in the OpenAI format; `stream=True` / `stream: true` gives an SSE
+  stream of chunks (`Stream` / `AsyncStream` in Python, `Stream` in Node).
+- `client.v1`: the OpenAI-compatible endpoints `v1.models.list()`
   (`GET /v1/models`), `v1.images.generate(...)` (`POST /v1/images/generations`),
   `v1.videos.create(...)`, `v1.videos.retrieve(id)`, `v1.videos.wait(video)`.
-  `client.v1.chat` — тот же объект, что `client.chat`.
-- Ошибки `ConflictError` (409: запрос с этим `Idempotency-Key` ещё выполняется)
-  и `StreamError` (ошибка, присланная сервером внутри стрима).
-- Python: файл `py.typed`; Node: экспорт `VERSION` и типов для чата и `/v1`.
+  `client.v1.chat` is the same object as `client.chat`.
+- The errors `ConflictError` (409: a request with this `Idempotency-Key` is
+  still running) and `StreamError` (an error sent by the server inside the
+  stream).
+- Python: a `py.typed` file; Node: exports of `VERSION` and of the chat and
+  `/v1` types.
 
-Изменено:
+Changed:
 
-- Чат и `v1.images.generate` ждут ответа не меньше 600 с (настраивается
-  `timeout=` / `timeoutMs`), подключение — по обычному таймауту клиента.
-- Для этих долгих запросов ответы 500/502/504 не повторяются: задача на
-  сервере могла уже начаться, и повтор оплатил бы её второй раз. 429 и 503
-  повторяются как раньше.
-- Стрим чата: `Idempotency-Key` отправляется только если передан явно;
-  повтор — только если запрос не дошёл до сервера. Долгие запросы (чат,
-  `v1.images.generate`) после обрыва уже отправленного запроса тоже не
-  повторяются: `NetworkError` несёт `idempotency_key` / `idempotencyKey`,
-  повтор с ним возвращает результат без второго списания.
-- У всех ошибок есть `idempotency_key` / `idempotencyKey` запроса.
-- Node: ключ идемпотентности генерируется через `node:crypto`, а не через
-  глобальный `crypto`, который в Node 18 включается флагом.
-- Node: текст не-JSON ответа с ошибкой (например, от прокси) попадает в
-  сообщение исключения. Python: `httpx.RemoteProtocolError` и другие ошибки
-  транспорта оборачиваются в `NetworkError`.
-- Node: тип `ModelInfo` описывает текущий каталог (`kind: "llm" | "audio"`,
-  цены за токены, `pricingOptions`), `TaskStatus` включает `"queued"`;
-  пустое тело успешного ответа больше не роняет разбор JSON.
+- Chat and `v1.images.generate` wait at least 600 s for a response
+  (configurable with `timeout=` / `timeoutMs`); connecting uses the regular
+  client timeout.
+- For these long requests, 500/502/504 responses are not retried: the task
+  on the server may already have started, and a retry would pay for it a
+  second time. 429 and 503 are retried as before.
+- Chat streaming: `Idempotency-Key` is sent only when passed explicitly; a
+  retry happens only if the request did not reach the server. Long requests
+  (chat, `v1.images.generate`) are not retried either after a dropped
+  connection on a request already sent: `NetworkError` carries
+  `idempotency_key` / `idempotencyKey`, and a retry with it returns the result
+  without a second charge.
+- All errors have the request's `idempotency_key` / `idempotencyKey`.
+- Node: the idempotency key is generated with `node:crypto`, not the global
+  `crypto`, which Node 18 enables only behind a flag.
+- Node: the text of a non-JSON error response (for example, from a proxy) is
+  included in the exception message. Python: `httpx.RemoteProtocolError` and
+  other transport errors are wrapped in `NetworkError`.
+- Node: the `ModelInfo` type describes the current catalog
+  (`kind: "llm" | "audio"`, per-token prices, `pricingOptions`), `TaskStatus`
+  includes `"queued"`; an empty successful response body no longer breaks JSON
+  parsing.
 
 ## 0.2.0
 
-- Python: async-клиент `AsyncNexusClient`.
-- Повторы при 429/5xx/сетевых ошибках с экспоненциальной задержкой и
+- Python: the async client `AsyncNexusClient`.
+- Retries on 429/5xx/network errors with exponential backoff and
   `Retry-After`.
-- Автоматический `Idempotency-Key` (`sdk-<uuid>`) для каждого POST.
-- Тесты на моках.
+- An automatic `Idempotency-Key` (`sdk-<uuid>`) for every POST.
+- Tests with mocks.
 
 ## 0.1.0
 
-- Первый выпуск: `videos.create`, `images.generate`, `tasks.get`, `models.list`,
-  `Task.wait()`.
+- First release: `videos.create`, `images.generate`, `tasks.get`,
+  `models.list`, `Task.wait()`.
