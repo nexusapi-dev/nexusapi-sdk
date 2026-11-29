@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import email.utils
 import time
 from collections.abc import Callable
@@ -21,8 +22,9 @@ from nexusapi import (
     NexusTimeoutError,
     NotFoundError,
     ValidationError,
+    _constants,
 )
-from nexusapi.client import _parse_retry_after
+from nexusapi._http import _parse_retry_after
 
 
 def _client(handler: Callable[[httpx.Request], httpx.Response], **kw: Any) -> NexusClient:
@@ -36,12 +38,12 @@ def _aclient(handler: Callable[[httpx.Request], httpx.Response], **kw: Any) -> A
 @pytest.fixture
 def sleeps(monkeypatch):
     calls: list[float] = []
-    monkeypatch.setattr(cm.time, "sleep", lambda s: calls.append(s))
+    monkeypatch.setattr(time, "sleep", lambda s: calls.append(s))
 
     async def fake_sleep(s):
         calls.append(s)
 
-    monkeypatch.setattr(cm.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
     return calls
 
 
@@ -120,8 +122,8 @@ def test_conflict_on_first_attempt_is_raised(sleeps):
 
 def test_conflict_wait_has_a_budget(sleeps, monkeypatch):
     clock = {"t": 0.0}
-    monkeypatch.setattr(cm.time, "monotonic", lambda: clock["t"])
-    monkeypatch.setattr(cm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -132,7 +134,7 @@ def test_conflict_wait_has_a_budget(sleeps, monkeypatch):
 
     with pytest.raises(ConflictError):
         _client(handler).videos.create(model="m", prompt="p")
-    assert clock["t"] <= cm._CONFLICT_WAIT_BUDGET + 10
+    assert clock["t"] <= _constants._CONFLICT_WAIT_BUDGET + 10
 
 
 @pytest.mark.asyncio
@@ -193,8 +195,8 @@ def test_wait_survives_transient_poll_errors(sleeps):
 
 def test_wait_timeout_keeps_the_task(sleeps, monkeypatch):
     clock = {"t": 0.0}
-    monkeypatch.setattr(cm.time, "monotonic", lambda: clock["t"])
-    monkeypatch.setattr(cm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":

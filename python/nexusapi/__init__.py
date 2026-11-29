@@ -48,16 +48,10 @@ Quickstart — async:
     asyncio.run(main())
 """
 from . import types, webhooks
-from .client import (
-    NOT_GIVEN,
-    AsyncNexusClient,
-    AsyncStream,
-    AsyncTask,
-    NexusClient,
-    NotGiven,
-    Stream,
-    Task,
-)
+from ._client import AsyncNexusClient, NexusClient
+from ._constants import NOT_GIVEN, NotGiven
+from ._streaming import AsyncStream, Stream
+from ._tasks import AsyncTask, Task
 from .errors import (
     APIResponseValidationError,
     APIStatusError,

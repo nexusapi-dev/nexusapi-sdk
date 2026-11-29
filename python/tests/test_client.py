@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -257,13 +259,12 @@ def test_retry_on_503_then_success():
         api_key="k", transport=_make_mock_transport(handler), max_retries=3,
     )
     # Patch sleep so test runs instantly
-    import nexusapi.client as cm
-    orig_sleep = cm.time.sleep
-    cm.time.sleep = lambda _: None
+    orig_sleep = time.sleep
+    time.sleep = lambda _: None
     try:
         task = client.videos.create(model="m", prompt="p")
     finally:
-        cm.time.sleep = orig_sleep
+        time.sleep = orig_sleep
     assert task.id == "t-1"
     assert calls["n"] == 3
 
@@ -293,14 +294,13 @@ def test_retries_exhausted_raises_with_status():
     client = NexusClient(
         api_key="k", transport=_make_mock_transport(handler), max_retries=2,
     )
-    import nexusapi.client as cm
-    orig_sleep = cm.time.sleep
-    cm.time.sleep = lambda _: None
+    orig_sleep = time.sleep
+    time.sleep = lambda _: None
     try:
         with pytest.raises(Exception) as excinfo:
             client.videos.create(model="m", prompt="p")
     finally:
-        cm.time.sleep = orig_sleep
+        time.sleep = orig_sleep
     assert calls["n"] == 3  # initial + 2 retries
     assert excinfo.value.status_code == 503
 
@@ -315,14 +315,13 @@ def test_network_error_retries_then_raises():
     client = NexusClient(
         api_key="k", transport=_make_mock_transport(handler), max_retries=2,
     )
-    import nexusapi.client as cm
-    orig_sleep = cm.time.sleep
-    cm.time.sleep = lambda _: None
+    orig_sleep = time.sleep
+    time.sleep = lambda _: None
     try:
         with pytest.raises(NetworkError):
             client.tasks.get("x")
     finally:
-        cm.time.sleep = orig_sleep
+        time.sleep = orig_sleep
     assert calls["n"] == 3
 
 
@@ -401,14 +400,13 @@ async def test_async_retry_on_503():
     async with AsyncNexusClient(
         api_key="k", transport=_make_async_mock_transport(handler), max_retries=3,
     ) as client:
-        import nexusapi.client as cm
-        orig_sleep = cm.asyncio.sleep
+        orig_sleep = asyncio.sleep
         async def fake_sleep(_): return None
-        cm.asyncio.sleep = fake_sleep
+        asyncio.sleep = fake_sleep
         try:
             task = await client.videos.create(model="m", prompt="p")
         finally:
-            cm.asyncio.sleep = orig_sleep
+            asyncio.sleep = orig_sleep
     assert task.id == "t-1"
     assert calls["n"] == 2
 

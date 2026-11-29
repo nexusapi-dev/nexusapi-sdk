@@ -316,11 +316,10 @@ def test_headers_are_case_insensitive_and_sdk_wins():
 
 
 def test_explicit_timeout_bounds_the_whole_call(monkeypatch):
-    import nexusapi.client as cm
 
     clock = {"t": 0.0}
-    monkeypatch.setattr(cm.time, "monotonic", lambda: clock["t"])
-    monkeypatch.setattr(cm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -334,11 +333,10 @@ def test_explicit_timeout_bounds_the_whole_call(monkeypatch):
 
 
 def test_chat_retries_stop_after_lock_window(monkeypatch):
-    import nexusapi.client as cm
 
     clock = {"t": 0.0}
-    monkeypatch.setattr(cm.time, "monotonic", lambda: clock["t"])
-    monkeypatch.setattr(cm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -365,9 +363,8 @@ def test_images_do_not_retry_failed_task_500(no_sleep):
 
 @pytest.fixture
 def no_sleep(monkeypatch):
-    import nexusapi.client as cm
 
-    monkeypatch.setattr(cm.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
 
 
 def test_non_ascii_signature_is_rejected_cleanly():
@@ -457,9 +454,9 @@ async def test_async_stream_helpers():
 
 
 def test_chat_retry_window_is_840s():
-    import nexusapi.client as cm
+    from nexusapi import _constants
 
-    assert cm._CHAT_RETRY_WINDOW == 840.0
+    assert _constants._CHAT_RETRY_WINDOW == 840.0
 
 
 def _stream(handler_body: bytes) -> Any:
@@ -539,11 +536,10 @@ async def test_async_stream_helpers_include_chunks_already_read():
 @pytest.mark.parametrize(("retry_after", "calls_expected"), [("60", 1), ("0", 2)])
 def test_chat_retry_must_be_sent_inside_lock_window(monkeypatch, retry_after, calls_expected):
     """Повтор уходит через Retry-After: если он попадёт за 840 с, не повторяем."""
-    import nexusapi.client as cm
 
     clock = {"t": 0.0}
-    monkeypatch.setattr(cm.time, "monotonic", lambda: clock["t"])
-    monkeypatch.setattr(cm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
