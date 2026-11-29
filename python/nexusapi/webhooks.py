@@ -33,7 +33,8 @@ import hmac
 import json
 import math
 import time
-from typing import Any, Mapping, Optional, Union, cast
+from collections.abc import Mapping
+from typing import Any, cast
 
 from .errors import WebhookVerificationError
 from .types import WebhookEvent
@@ -47,7 +48,7 @@ DEFAULT_TOLERANCE = 300
 
 _DERIVATION_LABEL = b"nexus-webhook-signing-v1"
 
-Payload = Union[bytes, bytearray, str]
+Payload = bytes | bytearray | str
 
 
 def secret_from_api_key(api_key: str) -> str:
@@ -61,7 +62,7 @@ def secret_from_api_key(api_key: str) -> str:
     return SECRET_PREFIX + digest
 
 
-def _header(headers: Mapping[str, Any], name: str) -> Optional[str]:
+def _header(headers: Mapping[str, Any], name: str) -> str | None:
     """Значение заголовка без учёта регистра (dict, Starlette, Werkzeug, httpx…)."""
     value = headers.get(name)
     if value is None:
@@ -87,7 +88,7 @@ def verify_signature(
     secret: str,
     *,
     tolerance: float = DEFAULT_TOLERANCE,
-    now: Optional[float] = None,
+    now: float | None = None,
 ) -> None:
     """Проверяет подпись вебхука. Ничего не возвращает, при ошибке бросает
     WebhookVerificationError.

@@ -59,18 +59,12 @@ import re
 import time
 import uuid
 import warnings
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version
 from typing import (
     Any,
-    AsyncGenerator,
-    AsyncIterator,
-    Generator,
-    Iterator,
     Literal,
-    Mapping,
-    Optional,
-    Type,
-    Union,
     cast,
     overload,
 )
@@ -162,14 +156,9 @@ _NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 def _get_version() -> str:
     """Версия пакета из installed metadata. Используется в User-Agent."""
     try:
-        from importlib.metadata import PackageNotFoundError, version
-        try:
-            return version("nexusapi-sdk")
-        except PackageNotFoundError:
-            pass
-    except Exception:
-        pass
-    return "0.0.0+unknown"
+        return version("nexusapi-sdk")
+    except PackageNotFoundError:
+        return "0.0.0+unknown"
 
 
 VERSION = _get_version()
@@ -232,7 +221,7 @@ def _error_message(body: Any, text: str, status_code: int) -> str:
     return _truncate(str(message)) if message else f"HTTP {status_code}"
 
 
-def _parse_error(resp: httpx.Response) -> tuple[str, Type[errors.APIStatusError], Any]:
+def _parse_error(resp: httpx.Response) -> tuple[str, type[errors.APIStatusError], Any]:
     """Парсит response → (message, exception_class, response_body).
 
     Используется в обоих sync/async вариантах _raise_for_status — extract
@@ -242,7 +231,7 @@ def _parse_error(resp: httpx.Response) -> tuple[str, Type[errors.APIStatusError]
     text = ""
     try:
         text = resp.text
-    except Exception:  # битая кодировка — сообщение будет "HTTP <код>"
+    except Exception:  # noqa: BLE001 — битая кодировка: сообщение будет "HTTP <код>"
         text = ""
     body: Any = None
     try:
@@ -251,7 +240,7 @@ def _parse_error(resp: httpx.Response) -> tuple[str, Type[errors.APIStatusError]
         body = _truncate(text, 2000) if text else None
     message = _error_message(body, text, resp.status_code)
 
-    cls_map: dict[int, Type[errors.APIStatusError]] = {
+    cls_map: dict[int, type[errors.APIStatusError]] = {
         400: errors.ValidationError,
         401: errors.AuthenticationError,
         402: errors.BillingError,
@@ -267,11 +256,11 @@ def _parse_error(resp: httpx.Response) -> tuple[str, Type[errors.APIStatusError]
     return message, cls, body
 
 
-def _parse_retry_after(headers: Mapping[str, str]) -> Optional[float]:
+def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
     """Retry-After в секундах: `retry-after-ms`, `retry-after` (секунды или
     HTTP-дата). None, если заголовка нет или значение негодное (отрицательное,
     не число, больше _MAX_RETRY_AFTER)."""
-    value: Optional[float] = None
+    value: float | None = None
     raw_ms = headers.get("retry-after-ms")
     raw = headers.get("retry-after")
     try:
@@ -295,14 +284,14 @@ class _RetryBudget:
     timeout метода) и окно повторов (чат)."""
 
     def __init__(
-        self, max_retries: int, deadline: Optional[float], retry_window: Optional[float],
+        self, max_retries: int, deadline: float | None, retry_window: float | None,
     ) -> None:
         self.max_retries = max_retries
         self.deadline = deadline
         self.window_end = time.monotonic() + retry_window if retry_window is not None else None
         self.attempt = 0
         self.conflict_attempt = 0
-        self.conflict_deadline: Optional[float] = None
+        self.conflict_deadline: float | None = None
 
     def allows(self, delay: float) -> bool:
         """Повтор уйдёт через `delay` секунд: и он, а не только решение о нём,
@@ -310,9 +299,7 @@ class _RetryBudget:
         now = time.monotonic()
         if self.window_end is not None and now + delay >= self.window_end:
             return False
-        if self.deadline is not None and now + delay >= self.deadline:
-            return False
-        return True
+        return self.deadline is None or now + delay < self.deadline
 
     def can_retry(self, delay: float) -> bool:
         return self.attempt < self.max_retries and self.allows(delay)
@@ -332,11 +319,11 @@ class _RetryBudget:
         return remaining if timeout is None else min(float(timeout), remaining)
 
 
-def _min_opt(value: Optional[float], cap: float) -> float:
+def _min_opt(value: float | None, cap: float) -> float:
     return cap if value is None else min(value, cap)
 
 
-def _deadline(timeout: Optional[float]) -> Optional[float]:
+def _deadline(timeout: float | None) -> float | None:
     return time.monotonic() + timeout if timeout is not None else None
 
 
@@ -349,7 +336,7 @@ def _set_header(headers: dict[str, str], name: str, value: str) -> None:
     headers[name] = value
 
 
-def _get_header(headers: Mapping[str, str], name: str) -> Optional[str]:
+def _get_header(headers: Mapping[str, str], name: str) -> str | None:
     lower = name.lower()
     for key, value in headers.items():
         if key.lower() == lower:
@@ -408,7 +395,7 @@ class _SSEDecoder:
             self._data = []
         return events
 
-    def _line(self, line: str) -> Optional[str]:
+    def _line(self, line: str) -> str | None:
         if line == "":
             if not self._data:
                 return None
@@ -418,8 +405,7 @@ class _SSEDecoder:
         if line.startswith(":"):
             return None  # комментарий / keep-alive
         name, _, value = line.partition(":")
-        if value.startswith(" "):
-            value = value[1:]
+        value = value.removeprefix(" ")
         if name == "data":
             self._data.append(value)
         return None
@@ -566,7 +552,7 @@ class Stream:
     def __init__(self, response: httpx.Response):
         self.response = response
         self._accumulator = _ChunkAccumulator()
-        self._error: Optional[Exception] = None
+        self._error: Exception | None = None
         self._iterator = self._iter_events()
 
     def _iter_events(self) -> Generator[ChatCompletionChunk, None, None]:
@@ -624,10 +610,10 @@ class Stream:
             pass
         self.response.close()
 
-    def __enter__(self) -> "Stream":
+    def __enter__(self) -> Stream:
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(self, *args: object) -> None:
         self.close()
 
 
@@ -638,7 +624,7 @@ class AsyncStream:
     def __init__(self, response: httpx.Response):
         self.response = response
         self._accumulator = _ChunkAccumulator()
-        self._error: Optional[Exception] = None
+        self._error: Exception | None = None
         self._iterator = self._iter_events()
 
     async def _iter_events(self) -> AsyncGenerator[ChatCompletionChunk, None]:
@@ -695,10 +681,10 @@ class AsyncStream:
             pass
         await self.response.aclose()
 
-    async def __aenter__(self) -> "AsyncStream":
+    async def __aenter__(self) -> AsyncStream:
         return self
 
-    async def __aexit__(self, *args: Any) -> None:
+    async def __aexit__(self, *args: object) -> None:
         await self.close()
 
 
@@ -712,10 +698,10 @@ class _TaskBase:
     """Общие поля + read-only properties для sync/async Task."""
     id: str
     status: str
-    model: Optional[str] = None
-    result: Optional[Any] = None
-    error: Optional[str] = None
-    created_at: Optional[str] = None
+    model: str | None = None
+    result: Any | None = None
+    error: str | None = None
+    created_at: str | None = None
 
     @property
     def is_done(self) -> bool:
@@ -745,11 +731,11 @@ class _TaskBase:
         return self.result if isinstance(self.result, dict) else {}
 
     @property
-    def video_url(self) -> Optional[str]:
+    def video_url(self) -> str | None:
         return _str_or_none(self._result_dict().get("video_url"))
 
     @property
-    def image_url(self) -> Optional[str]:
+    def image_url(self) -> str | None:
         """Берёт image_urls[0] (для моделей возвращающих список) или image_url."""
         r = self._result_dict()
         urls = r.get("image_urls")
@@ -763,7 +749,7 @@ class _TaskBase:
         return list(urls) if isinstance(urls, list) else []
 
     @property
-    def audio_url(self) -> Optional[str]:
+    def audio_url(self) -> str | None:
         """Берёт audio_urls[0] (Suno и др.) или audio_url."""
         r = self._result_dict()
         urls = r.get("audio_urls")
@@ -795,7 +781,7 @@ class _TaskBase:
         return err
 
 
-def _str_or_none(value: Any) -> Optional[str]:
+def _str_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 
@@ -812,9 +798,9 @@ class Task(_TaskBase):
 
     # Приватная ссылка на клиент для refresh()/wait(). field(compare=False)
     # чтобы dataclass __eq__ не учитывал client при сравнении тасков.
-    _client: Optional["NexusClient"] = field(default=None, repr=False, compare=False)
+    _client: NexusClient | None = field(default=None, repr=False, compare=False)
 
-    def refresh(self) -> "Task":
+    def refresh(self) -> Task:
         """Перезапрашивает статус. Возвращает self для chain'инга."""
         if self._client is None:
             raise errors.NexusError("Task is not bound to a client — cannot refresh")
@@ -830,7 +816,7 @@ class Task(_TaskBase):
         self,
         timeout: float = DEFAULT_VIDEO_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_VIDEO_POLL_INTERVAL,
-    ) -> "Task":
+    ) -> Task:
         """Блокируется до завершения задачи.
 
         Временные ошибки опроса (сеть, 429, 5xx) пережидает до дедлайна.
@@ -865,9 +851,9 @@ class AsyncTask(_TaskBase):
     Идентичен Task по полям/properties, но `refresh()` и `wait()` — async.
     """
 
-    _client: Optional["AsyncNexusClient"] = field(default=None, repr=False, compare=False)
+    _client: AsyncNexusClient | None = field(default=None, repr=False, compare=False)
 
-    async def refresh(self) -> "AsyncTask":
+    async def refresh(self) -> AsyncTask:
         if self._client is None:
             raise errors.NexusError("Task is not bound to a client — cannot refresh")
         fresh = await self._client.tasks.get(self.id)
@@ -882,7 +868,7 @@ class AsyncTask(_TaskBase):
         self,
         timeout: float = DEFAULT_VIDEO_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_VIDEO_POLL_INTERVAL,
-    ) -> "AsyncTask":
+    ) -> AsyncTask:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
         while not self.is_done:
@@ -911,8 +897,8 @@ def _build_generate_params(
     *,
     model: str,
     prompt: str,
-    duration: Optional[int] = None,
-    aspect_ratio: Optional[str] = None,
+    duration: int | None = None,
+    aspect_ratio: str | None = None,
     extras: dict[str, Any],
 ) -> dict[str, Any]:
     """Собирает params для POST /generate из именованных + extras kwargs."""
@@ -929,7 +915,7 @@ def _build_generate_params(
     return params
 
 
-def _generate_idempotency_key(user_key: Optional[str]) -> str:
+def _generate_idempotency_key(user_key: str | None) -> str:
     """Возвращает user_key если задан, иначе генерит свой UUID v4.
 
     `sdk-` префикс помогает отличать в логах что ключ автогенерирован клиентом
@@ -953,7 +939,7 @@ def _task_path(task_id: str) -> str:
     return f"/tasks/{quote(str(task_id), safe='')}"
 
 
-def _require_task_id(data: Any, idem_key: Optional[str] = None) -> str:
+def _require_task_id(data: Any, idem_key: str | None = None) -> str:
     task_id = data.get("task_id") if isinstance(data, dict) else None
     if not isinstance(task_id, str) or not task_id:
         raise errors.APIResponseValidationError(
@@ -987,14 +973,14 @@ def _build_body(required: dict[str, Any], optional: dict[str, Any]) -> dict[str,
     return body
 
 
-def _video_id(video: Union[str, Mapping[str, Any]]) -> str:
+def _video_id(video: str | Mapping[str, Any]) -> str:
     video_id = video.get("id") if isinstance(video, dict) else video
     if not video_id:
         raise ValueError("video id is required")
     return str(video_id)
 
 
-def _video_path(video: Union[str, Mapping[str, Any]]) -> str:
+def _video_path(video: str | Mapping[str, Any]) -> str:
     return f"/v1/videos/{quote(_video_id(video), safe='')}"
 
 
@@ -1032,7 +1018,7 @@ _VIDEO_DONE_STATUSES = ("completed", "failed")
 
 class _Resource:
     """Общий базовый класс для resources — даёт доступ к client."""
-    def __init__(self, client: "NexusClient"):
+    def __init__(self, client: NexusClient):
         self._client = client
 
 
@@ -1044,9 +1030,9 @@ class Videos(_Resource):
         *,
         model: str,
         prompt: str,
-        duration: Optional[int] = None,
-        aspect_ratio: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
+        duration: int | None = None,
+        aspect_ratio: str | None = None,
+        idempotency_key: str | None = None,
         **extras: Any,
     ) -> Task:
         """Создаёт видео-задачу. Возвращает Task в статусе pending.
@@ -1089,11 +1075,11 @@ class Images(_Resource):
         *,
         model: str,
         prompt: str,
-        aspect_ratio: Optional[str] = None,
+        aspect_ratio: str | None = None,
         wait: bool = True,
         timeout: float = DEFAULT_IMAGE_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_IMAGE_POLL_INTERVAL,
-        idempotency_key: Optional[str] = None,
+        idempotency_key: str | None = None,
         **extras: Any,
     ) -> Task:
         """Создаёт image-задачу и (по умолчанию) ждёт завершения."""
@@ -1138,8 +1124,8 @@ class ChatCompletions(_Resource):
         model: str,
         messages: list[dict[str, Any]],
         stream: Literal[False] = False,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
     ) -> ChatCompletion: ...
 
@@ -1150,8 +1136,8 @@ class ChatCompletions(_Resource):
         model: str,
         messages: list[dict[str, Any]],
         stream: Literal[True],
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
     ) -> Stream: ...
 
@@ -1162,10 +1148,10 @@ class ChatCompletions(_Resource):
         model: str,
         messages: list[dict[str, Any]],
         stream: bool,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
-    ) -> Union[ChatCompletion, Stream]: ...
+    ) -> ChatCompletion | Stream: ...
 
     def create(
         self,
@@ -1173,10 +1159,10 @@ class ChatCompletions(_Resource):
         model: str,
         messages: list[dict[str, Any]],
         stream: bool = False,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
-    ) -> Union[ChatCompletion, Stream]:
+    ) -> ChatCompletion | Stream:
         """Ответ модели. Без stream — dict в формате OpenAI `chat.completion`
         (`reply["choices"][0]["message"]["content"]`, `reply["usage"]`).
         С `stream=True` — Stream с чанками `chat.completion.chunk`.
@@ -1211,7 +1197,7 @@ class ChatCompletions(_Resource):
             )
             return Stream(resp)
         headers = {"Idempotency-Key": _generate_idempotency_key(idempotency_key)}
-        return cast(Union[ChatCompletion, Stream], self._client._request(
+        return cast(ChatCompletion | Stream, self._client._request(
             "POST", "/v1/chat/completions", json=body, extra_headers=headers,
             timeout=read_timeout, retry_statuses=_CHAT_RETRY_STATUSES,
             deadline=deadline, retry_window=_CHAT_RETRY_WINDOW,
@@ -1219,7 +1205,7 @@ class ChatCompletions(_Resource):
 
 
 class Chat:
-    def __init__(self, client: "NexusClient"):
+    def __init__(self, client: NexusClient):
         self.completions = ChatCompletions(client)
 
 
@@ -1237,11 +1223,11 @@ class V1Images(_Resource):
         *,
         model: str,
         prompt: str,
-        size: Optional[str] = None,
-        quality: Optional[str] = None,
-        seed: Optional[int] = None,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        size: str | None = None,
+        quality: str | None = None,
+        seed: int | None = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
     ) -> ImagesResponse:
         """POST /v1/images/generations — синхронно: сервер ждёт готовую картинку
@@ -1271,11 +1257,11 @@ class V1Videos(_Resource):
         *,
         model: str,
         prompt: str,
-        seconds: Optional[Union[int, str]] = None,
-        size: Optional[str] = None,
-        input_reference: Optional[Union[str, list[str]]] = None,
-        seed: Optional[int] = None,
-        idempotency_key: Optional[str] = None,
+        seconds: int | str | None = None,
+        size: str | None = None,
+        input_reference: str | list[str] | None = None,
+        seed: int | None = None,
+        idempotency_key: str | None = None,
         **extras: Any,
     ) -> Video:
         """POST /v1/videos — создаёт видео (Sora-style), сразу возвращает объект
@@ -1299,14 +1285,14 @@ class V1Videos(_Resource):
             timeout=self._client._generate_timeout(),
         ))
 
-    def retrieve(self, video: Union[str, Mapping[str, Any]]) -> Video:
+    def retrieve(self, video: str | Mapping[str, Any]) -> Video:
         """GET /v1/videos/{id}. Статус: queued / in_progress / completed / failed;
         у готового видео ссылка в поле `url`."""
         return cast(Video, self._client._request("GET", _video_path(video)))
 
     def wait(
         self,
-        video: Union[str, Mapping[str, Any]],
+        video: str | Mapping[str, Any],
         *,
         timeout: float = DEFAULT_VIDEO_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_VIDEO_POLL_INTERVAL,
@@ -1360,7 +1346,7 @@ class Webhooks(_Resource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: Optional[str] = None,
+        secret: str | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> WebhookEvent:
         """Проверяет подпись вебхука и возвращает событие. `payload` — сырое тело
@@ -1379,7 +1365,7 @@ class Webhooks(_Resource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: Optional[str] = None,
+        secret: str | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> None:
         """Только проверка подписи (без разбора тела). См. unwrap()."""
@@ -1392,7 +1378,7 @@ class Webhooks(_Resource):
 class V1:
     """OpenAI-совместимые эндпоинты /v1/*."""
 
-    def __init__(self, client: "NexusClient", chat: Chat):
+    def __init__(self, client: NexusClient, chat: Chat):
         self.chat = chat
         self.models = V1Models(client)
         self.images = V1Images(client)
@@ -1405,7 +1391,7 @@ class V1:
 
 
 class _AsyncResource:
-    def __init__(self, client: "AsyncNexusClient"):
+    def __init__(self, client: AsyncNexusClient):
         self._client = client
 
 
@@ -1415,9 +1401,9 @@ class AsyncVideos(_AsyncResource):
         *,
         model: str,
         prompt: str,
-        duration: Optional[int] = None,
-        aspect_ratio: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
+        duration: int | None = None,
+        aspect_ratio: str | None = None,
+        idempotency_key: str | None = None,
         **extras: Any,
     ) -> AsyncTask:
         params = _build_generate_params(
@@ -1443,11 +1429,11 @@ class AsyncImages(_AsyncResource):
         *,
         model: str,
         prompt: str,
-        aspect_ratio: Optional[str] = None,
+        aspect_ratio: str | None = None,
         wait: bool = True,
         timeout: float = DEFAULT_IMAGE_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_IMAGE_POLL_INTERVAL,
-        idempotency_key: Optional[str] = None,
+        idempotency_key: str | None = None,
         **extras: Any,
     ) -> AsyncTask:
         params = _build_generate_params(
@@ -1489,8 +1475,8 @@ class AsyncChatCompletions(_AsyncResource):
         model: str,
         messages: list[dict[str, Any]],
         stream: Literal[False] = False,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
     ) -> ChatCompletion: ...
 
@@ -1501,8 +1487,8 @@ class AsyncChatCompletions(_AsyncResource):
         model: str,
         messages: list[dict[str, Any]],
         stream: Literal[True],
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
     ) -> AsyncStream: ...
 
@@ -1513,10 +1499,10 @@ class AsyncChatCompletions(_AsyncResource):
         model: str,
         messages: list[dict[str, Any]],
         stream: bool,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
-    ) -> Union[ChatCompletion, AsyncStream]: ...
+    ) -> ChatCompletion | AsyncStream: ...
 
     async def create(
         self,
@@ -1524,10 +1510,10 @@ class AsyncChatCompletions(_AsyncResource):
         model: str,
         messages: list[dict[str, Any]],
         stream: bool = False,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
-    ) -> Union[ChatCompletion, AsyncStream]:
+    ) -> ChatCompletion | AsyncStream:
         body = _build_body({"model": model, "messages": messages}, extras)
         read_timeout = self._client._long_timeout(timeout)
         deadline = _deadline(timeout)
@@ -1544,7 +1530,7 @@ class AsyncChatCompletions(_AsyncResource):
             )
             return AsyncStream(resp)
         headers = {"Idempotency-Key": _generate_idempotency_key(idempotency_key)}
-        return cast(Union[ChatCompletion, AsyncStream], await self._client._request(
+        return cast(ChatCompletion | AsyncStream, await self._client._request(
             "POST", "/v1/chat/completions", json=body, extra_headers=headers,
             timeout=read_timeout, retry_statuses=_CHAT_RETRY_STATUSES,
             deadline=deadline, retry_window=_CHAT_RETRY_WINDOW,
@@ -1552,7 +1538,7 @@ class AsyncChatCompletions(_AsyncResource):
 
 
 class AsyncChat:
-    def __init__(self, client: "AsyncNexusClient"):
+    def __init__(self, client: AsyncNexusClient):
         self.completions = AsyncChatCompletions(client)
 
 
@@ -1568,11 +1554,11 @@ class AsyncV1Images(_AsyncResource):
         *,
         model: str,
         prompt: str,
-        size: Optional[str] = None,
-        quality: Optional[str] = None,
-        seed: Optional[int] = None,
-        idempotency_key: Optional[str] = None,
-        timeout: Optional[float] = None,
+        size: str | None = None,
+        quality: str | None = None,
+        seed: int | None = None,
+        idempotency_key: str | None = None,
+        timeout: float | None = None,
         **extras: Any,
     ) -> ImagesResponse:
         body = _build_body(
@@ -1593,11 +1579,11 @@ class AsyncV1Videos(_AsyncResource):
         *,
         model: str,
         prompt: str,
-        seconds: Optional[Union[int, str]] = None,
-        size: Optional[str] = None,
-        input_reference: Optional[Union[str, list[str]]] = None,
-        seed: Optional[int] = None,
-        idempotency_key: Optional[str] = None,
+        seconds: int | str | None = None,
+        size: str | None = None,
+        input_reference: str | list[str] | None = None,
+        seed: int | None = None,
+        idempotency_key: str | None = None,
         **extras: Any,
     ) -> Video:
         body = _build_body(
@@ -1611,12 +1597,12 @@ class AsyncV1Videos(_AsyncResource):
             timeout=self._client._generate_timeout(),
         ))
 
-    async def retrieve(self, video: Union[str, Mapping[str, Any]]) -> Video:
+    async def retrieve(self, video: str | Mapping[str, Any]) -> Video:
         return cast(Video, await self._client._request("GET", _video_path(video)))
 
     async def wait(
         self,
-        video: Union[str, Mapping[str, Any]],
+        video: str | Mapping[str, Any],
         *,
         timeout: float = DEFAULT_VIDEO_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_VIDEO_POLL_INTERVAL,
@@ -1656,7 +1642,7 @@ class AsyncWebhooks(_AsyncResource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: Optional[str] = None,
+        secret: str | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> WebhookEvent:
         return _webhooks.unwrap(
@@ -1669,7 +1655,7 @@ class AsyncWebhooks(_AsyncResource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: Optional[str] = None,
+        secret: str | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> None:
         _webhooks.verify_signature(
@@ -1679,7 +1665,7 @@ class AsyncWebhooks(_AsyncResource):
 
 
 class AsyncV1:
-    def __init__(self, client: "AsyncNexusClient", chat: AsyncChat):
+    def __init__(self, client: AsyncNexusClient, chat: AsyncChat):
         self.chat = chat
         self.models = AsyncV1Models(client)
         self.images = AsyncV1Images(client)
@@ -1696,17 +1682,17 @@ class _ClientBase:
 
     _api_key: str
     _base_url: str
-    _timeout: Union[float, httpx.Timeout]
+    _timeout: float | httpx.Timeout
     _max_retries: int
     _default_headers: dict[str, str]
 
     def _configure(
         self,
-        api_key: Optional[str],
-        base_url: Optional[str],
-        timeout: Union[float, httpx.Timeout],
+        api_key: str | None,
+        base_url: str | None,
+        timeout: float | httpx.Timeout,
         max_retries: int,
-        default_headers: Optional[Mapping[str, str]],
+        default_headers: Mapping[str, str] | None,
     ) -> None:
         if api_key is None:
             api_key = os.environ.get(ENV_API_KEY) or None
@@ -1725,7 +1711,7 @@ class _ClientBase:
         self._default_headers = dict(default_headers or {})
 
     def _merged_headers(
-        self, default_headers: Union[Mapping[str, str], NotGiven],
+        self, default_headers: Mapping[str, str] | NotGiven,
     ) -> dict[str, str]:
         merged = dict(self._default_headers)
         if not isinstance(default_headers, NotGiven):
@@ -1733,7 +1719,7 @@ class _ClientBase:
                 _set_header(merged, name, value)
         return merged
 
-    def _headers(self, auth: bool, extra_headers: Optional[Mapping[str, str]]) -> dict[str, str]:
+    def _headers(self, auth: bool, extra_headers: Mapping[str, str] | None) -> dict[str, str]:
         # Порядок важен: заголовки пользователя не перебивают ключ API и
         # Idempotency-Key запроса.
         headers: dict[str, str] = {}
@@ -1772,15 +1758,15 @@ class NexusClient(_ClientBase):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         *,
-        base_url: Optional[str] = None,
-        timeout: Union[float, httpx.Timeout] = DEFAULT_TIMEOUT,
+        base_url: str | None = None,
+        timeout: float | httpx.Timeout = DEFAULT_TIMEOUT,
         max_retries: int = DEFAULT_MAX_RETRIES,
-        default_headers: Optional[Mapping[str, str]] = None,
-        http_client: Optional[httpx.Client] = None,
+        default_headers: Mapping[str, str] | None = None,
+        http_client: httpx.Client | None = None,
         # Для тестов: позволяем подменить transport (httpx.MockTransport).
-        transport: Optional[httpx.BaseTransport] = None,
+        transport: httpx.BaseTransport | None = None,
     ):
         if http_client is not None and transport is not None:
             raise ValueError("pass either http_client or transport, not both")
@@ -1798,10 +1784,10 @@ class NexusClient(_ClientBase):
     def with_options(
         self,
         *,
-        timeout: Union[float, httpx.Timeout, NotGiven] = NOT_GIVEN,
-        max_retries: Union[int, NotGiven] = NOT_GIVEN,
-        default_headers: Union[Mapping[str, str], NotGiven] = NOT_GIVEN,
-    ) -> "NexusClient":
+        timeout: float | httpx.Timeout | NotGiven = NOT_GIVEN,
+        max_retries: int | NotGiven = NOT_GIVEN,
+        default_headers: Mapping[str, str] | NotGiven = NOT_GIVEN,
+    ) -> NexusClient:
         """Копия клиента с другими настройками на том же пуле соединений:
         `client.with_options(timeout=10, max_retries=0).videos.create(...)`.
         Заголовки дополняют текущие. Закрывать копию не нужно."""
@@ -1814,7 +1800,7 @@ class NexusClient(_ClientBase):
             http_client=self._http,
         )
 
-    def _long_timeout(self, timeout: Optional[float]) -> httpx.Timeout:
+    def _long_timeout(self, timeout: float | None) -> httpx.Timeout:
         return _long_timeout(self._timeout, timeout)
 
     def _generate_timeout(self) -> httpx.Timeout:
@@ -1825,16 +1811,16 @@ class NexusClient(_ClientBase):
         method: str,
         path: str,
         *,
-        json: Optional[dict[str, Any]] = None,
-        params: Optional[dict[str, Any]] = None,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
         auth: bool = True,
-        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_headers: Mapping[str, str] | None = None,
         timeout: Any = None,
         retry_statuses: frozenset[int] = _RETRYABLE_STATUSES,
         stream: bool = False,
-        retry_sent_errors: Optional[bool] = None,
-        deadline: Optional[float] = None,
-        retry_window: Optional[float] = None,
+        retry_sent_errors: bool | None = None,
+        deadline: float | None = None,
+        retry_window: float | None = None,
     ) -> httpx.Response:
         """Отправляет запрос с повторами; возвращает успешный httpx.Response.
 
@@ -1907,15 +1893,15 @@ class NexusClient(_ClientBase):
         method: str,
         path: str,
         *,
-        json: Optional[dict[str, Any]] = None,
-        params: Optional[dict[str, Any]] = None,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
         auth: bool = True,
-        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_headers: Mapping[str, str] | None = None,
         timeout: Any = None,
         retry_statuses: frozenset[int] = _RETRYABLE_STATUSES,
         retry_sent_errors: bool = True,
-        deadline: Optional[float] = None,
-        retry_window: Optional[float] = None,
+        deadline: float | None = None,
+        retry_window: float | None = None,
     ) -> Any:
         resp = self._send(
             method, path, json=json, params=params, auth=auth,
@@ -1930,10 +1916,10 @@ class NexusClient(_ClientBase):
         if self._owns_http:
             self._http.close()
 
-    def __enter__(self) -> "NexusClient":
+    def __enter__(self) -> NexusClient:
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(self, *args: object) -> None:
         self.close()
 
 
@@ -1953,14 +1939,14 @@ class AsyncNexusClient(_ClientBase):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         *,
-        base_url: Optional[str] = None,
-        timeout: Union[float, httpx.Timeout] = DEFAULT_TIMEOUT,
+        base_url: str | None = None,
+        timeout: float | httpx.Timeout = DEFAULT_TIMEOUT,
         max_retries: int = DEFAULT_MAX_RETRIES,
-        default_headers: Optional[Mapping[str, str]] = None,
-        http_client: Optional[httpx.AsyncClient] = None,
-        transport: Optional[httpx.AsyncBaseTransport] = None,
+        default_headers: Mapping[str, str] | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
     ):
         if http_client is not None and transport is not None:
             raise ValueError("pass either http_client or transport, not both")
@@ -1978,10 +1964,10 @@ class AsyncNexusClient(_ClientBase):
     def with_options(
         self,
         *,
-        timeout: Union[float, httpx.Timeout, NotGiven] = NOT_GIVEN,
-        max_retries: Union[int, NotGiven] = NOT_GIVEN,
-        default_headers: Union[Mapping[str, str], NotGiven] = NOT_GIVEN,
-    ) -> "AsyncNexusClient":
+        timeout: float | httpx.Timeout | NotGiven = NOT_GIVEN,
+        max_retries: int | NotGiven = NOT_GIVEN,
+        default_headers: Mapping[str, str] | NotGiven = NOT_GIVEN,
+    ) -> AsyncNexusClient:
         """Копия клиента с другими настройками на том же пуле соединений."""
         return AsyncNexusClient(
             self._api_key,
@@ -1992,7 +1978,7 @@ class AsyncNexusClient(_ClientBase):
             http_client=self._http,
         )
 
-    def _long_timeout(self, timeout: Optional[float]) -> httpx.Timeout:
+    def _long_timeout(self, timeout: float | None) -> httpx.Timeout:
         return _long_timeout(self._timeout, timeout)
 
     def _generate_timeout(self) -> httpx.Timeout:
@@ -2003,16 +1989,16 @@ class AsyncNexusClient(_ClientBase):
         method: str,
         path: str,
         *,
-        json: Optional[dict[str, Any]] = None,
-        params: Optional[dict[str, Any]] = None,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
         auth: bool = True,
-        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_headers: Mapping[str, str] | None = None,
         timeout: Any = None,
         retry_statuses: frozenset[int] = _RETRYABLE_STATUSES,
         stream: bool = False,
-        retry_sent_errors: Optional[bool] = None,
-        deadline: Optional[float] = None,
-        retry_window: Optional[float] = None,
+        retry_sent_errors: bool | None = None,
+        deadline: float | None = None,
+        retry_window: float | None = None,
     ) -> httpx.Response:
         url = f"{self._base_url}{path}"
         headers = self._headers(auth, extra_headers)
@@ -2078,15 +2064,15 @@ class AsyncNexusClient(_ClientBase):
         method: str,
         path: str,
         *,
-        json: Optional[dict[str, Any]] = None,
-        params: Optional[dict[str, Any]] = None,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
         auth: bool = True,
-        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_headers: Mapping[str, str] | None = None,
         timeout: Any = None,
         retry_statuses: frozenset[int] = _RETRYABLE_STATUSES,
         retry_sent_errors: bool = True,
-        deadline: Optional[float] = None,
-        retry_window: Optional[float] = None,
+        deadline: float | None = None,
+        retry_window: float | None = None,
     ) -> Any:
         resp = await self._send(
             method, path, json=json, params=params, auth=auth,
@@ -2100,10 +2086,10 @@ class AsyncNexusClient(_ClientBase):
         if self._owns_http:
             await self._http.aclose()
 
-    async def __aenter__(self) -> "AsyncNexusClient":
+    async def __aenter__(self) -> AsyncNexusClient:
         return self
 
-    async def __aexit__(self, *args: Any) -> None:
+    async def __aexit__(self, *args: object) -> None:
         await self.close()
 
 
@@ -2123,7 +2109,7 @@ def _log_retry(
 
 
 def _network_error(
-    e: Exception, attempt: int, idem_key: Optional[str], stream: bool,
+    e: Exception, attempt: int, idem_key: str | None, stream: bool,
 ) -> errors.NetworkError:
     reason = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
     if isinstance(e, _NOT_SENT_ERRORS):
@@ -2145,7 +2131,7 @@ def _network_error(
     return cls(message, idempotency_key=idem_key)
 
 
-def _status_error(resp: httpx.Response, idem_key: Optional[str]) -> errors.APIStatusError:
+def _status_error(resp: httpx.Response, idem_key: str | None) -> errors.APIStatusError:
     message, cls, body = _parse_error(resp)
     err = cls(
         message, status_code=resp.status_code, response_body=body,
@@ -2174,7 +2160,7 @@ def _require_secret(data: Any) -> str:
     return secret
 
 
-def _decode_json(resp: httpx.Response, idem_key: Optional[str]) -> Any:
+def _decode_json(resp: httpx.Response, idem_key: str | None) -> Any:
     if resp.status_code == 204 or not resp.content:
         return None
     try:
@@ -2206,7 +2192,7 @@ def _normalize_base_url(base_url: str) -> str:
 
 def _long_timeout(
     client_timeout: Any,
-    timeout: Optional[float],
+    timeout: float | None,
     minimum: float = DEFAULT_LONG_REQUEST_TIMEOUT,
 ) -> httpx.Timeout:
     """Таймаут для долгих запросов: чтение — `timeout` или не меньше `minimum`,

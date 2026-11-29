@@ -1,0 +1,11 @@
+# Линтер Python-кода: SDK (python/) и смоук-тест (smoke/).
+# Версия ruff закреплена в CI (.github/workflows/ci.yml): набор правил по умолчанию
+# меняется между версиями. Локально: pip install "ruff==0.17.6" && ruff check .
+target-version = "py310"
+
+[lint]
+ignore = [
+    # __enter__ возвращает сам класс, а не typing.Self: Self для Python 3.10 есть только
+    # в typing_extensions, а typing.get_type_hints() должен работать без него.
+    "PYI034",
+]

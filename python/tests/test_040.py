@@ -7,12 +7,12 @@ import hmac
 import json
 import pickle
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
-import pytest
-
 import nexusapi
+import pytest
 from nexusapi import (
     APIStatusError,
     APITimeoutError,
@@ -76,7 +76,7 @@ def test_default_headers_user_agent_and_repr():
     client = _client(handler, default_headers={"X-Team": "media"})
     client.tasks.get("t")
     assert seen["x-team"] == "media"
-    assert seen["user-agent"].startswith(f"nexusapi-python/") and " python/3." in seen["user-agent"]
+    assert seen["user-agent"].startswith("nexusapi-python/") and " python/3." in seen["user-agent"]
     assert "k-123" not in repr(client)
 
 

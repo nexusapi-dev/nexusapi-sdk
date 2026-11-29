@@ -4,14 +4,13 @@
 from __future__ import annotations
 
 import email.utils
-import json
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
-import pytest
-
 import nexusapi.client as cm
+import pytest
 from nexusapi import (
     APIResponseValidationError,
     AsyncNexusClient,
@@ -378,5 +377,5 @@ def test_version_matches_pyproject():
     import nexusapi
 
     text = (pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
-    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M)
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
     assert match and nexusapi.__version__ == match.group(1)

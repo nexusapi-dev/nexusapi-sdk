@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional, TypedDict
+from typing import Any, Literal, TypedDict
 
 # ============================================================
 # Чат: POST /v1/chat/completions
@@ -16,23 +16,23 @@ from typing import Any, Dict, List, Literal, Optional, TypedDict
 
 class ChatCompletionMessage(TypedDict, total=False):
     role: str
-    content: Optional[str]
-    tool_calls: List[Any]
-    reasoning_content: Optional[str]
+    content: str | None
+    tool_calls: list[Any]
+    reasoning_content: str | None
 
 
 class ChatCompletionChoice(TypedDict, total=False):
     index: int
     message: ChatCompletionMessage
-    finish_reason: Optional[str]
+    finish_reason: str | None
 
 
 class CompletionUsage(TypedDict, total=False):
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
-    prompt_tokens_details: Dict[str, Any]
-    completion_tokens_details: Dict[str, Any]
+    prompt_tokens_details: dict[str, Any]
+    completion_tokens_details: dict[str, Any]
 
 
 class ChatCompletion(TypedDict, total=False):
@@ -40,22 +40,22 @@ class ChatCompletion(TypedDict, total=False):
     object: Literal["chat.completion"]
     created: int
     model: str
-    choices: List[ChatCompletionChoice]
+    choices: list[ChatCompletionChoice]
     usage: CompletionUsage
-    system_fingerprint: Optional[str]
+    system_fingerprint: str | None
 
 
 class ChatCompletionChunkDelta(TypedDict, total=False):
     role: str
-    content: Optional[str]
-    tool_calls: List[Any]
-    reasoning_content: Optional[str]
+    content: str | None
+    tool_calls: list[Any]
+    reasoning_content: str | None
 
 
 class ChatCompletionChunkChoice(TypedDict, total=False):
     index: int
     delta: ChatCompletionChunkDelta
-    finish_reason: Optional[str]
+    finish_reason: str | None
 
 
 class ChatCompletionChunk(TypedDict, total=False):
@@ -63,8 +63,8 @@ class ChatCompletionChunk(TypedDict, total=False):
     object: Literal["chat.completion.chunk"]
     created: int
     model: str
-    choices: List[ChatCompletionChunkChoice]
-    usage: Optional[CompletionUsage]
+    choices: list[ChatCompletionChunkChoice]
+    usage: CompletionUsage | None
 
 
 # ============================================================
@@ -87,13 +87,13 @@ class ImageData(TypedDict, total=False):
 
 class ImagesResponse(TypedDict, total=False):
     created: int
-    data: List[ImageData]
+    data: list[ImageData]
 
 
 class VideoError(TypedDict, total=False):
     message: str
     type: str
-    code: Optional[str]
+    code: str | None
 
 
 class Video(TypedDict, total=False):
@@ -103,13 +103,13 @@ class Video(TypedDict, total=False):
     status: Literal["queued", "in_progress", "completed", "failed"]
     progress: int
     created_at: int
-    completed_at: Optional[int]
-    size: Optional[str]
-    seconds: Optional[str]
-    quality: Optional[str]
-    error: Optional[VideoError]
+    completed_at: int | None
+    size: str | None
+    seconds: str | None
+    quality: str | None
+    error: VideoError | None
     #: Ссылка на готовое видео (когда status = "completed").
-    url: Optional[str]
+    url: str | None
 
 
 # ============================================================
@@ -141,7 +141,7 @@ class ModelInfo(TypedDict, total=False):
     kind: Literal["video", "image", "audio", "llm"]
     unit: Literal["sec", "shot", "request", "token"]
     priceRub: float
-    pricingOptions: List[PricingOption]
+    pricingOptions: list[PricingOption]
     inputPriceRubPerMTokens: float
     outputPriceRubPerMTokens: float
     cacheReadPriceRubPerMTokens: float
@@ -149,7 +149,7 @@ class ModelInfo(TypedDict, total=False):
     supportsVision: bool
     defaultPricingOptionId: str
     billingBasis: str
-    longContextPricing: Dict[str, Any]
+    longContextPricing: dict[str, Any]
 
 
 # ============================================================
@@ -163,7 +163,7 @@ class WebhookEvent(TypedDict, total=False):
     task_id: str
     status: Literal["completed", "failed"]
     result: Any
-    error: Optional[str]
+    error: str | None
 
 
 class WebhookSecret(TypedDict, total=False):
