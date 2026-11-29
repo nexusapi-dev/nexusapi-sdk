@@ -74,9 +74,11 @@ class ChatCompletions(_Resource):
             messages: OpenAI Chat Completions messages (including image_url
                 blocks for models with Vision).
             stream: True for an SSE stream.
-            idempotency_key: without a stream the SDK generates the key itself, and a
-                retry after a failure returns the same response without a second
-                charge. For a stream the key is sent only if passed explicitly.
+            idempotency_key: without a stream the SDK generates the key itself. A
+                retry with the same key returns the saved response (a successful
+                one, or 424 if the outcome at the model is unknown) and does not
+                call the model again. For a stream the key is sent only if passed
+                explicitly.
             timeout: read timeout for the response, s. At least 600 by default.
             **extras: max_tokens, temperature, tools, tool_choice,
                 response_format, reasoning_effort and other OpenAI API fields,

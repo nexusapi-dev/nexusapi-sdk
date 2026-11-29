@@ -164,10 +164,11 @@ describe("chat.completions.create", () => {
     assert.equal(calls[1].headers["Idempotency-Key"], "my-key-123");
   });
 
-  // Chat: 502/504 are retried (proxy, the server is still working). 500 is not:
-  // it may arrive after the model was called. 503 is not: a retry would send the
-  // request to the paid model provider again.
-  for (const [status, expected] of [[500, 1], [502, 3], [503, 1], [504, 3]]) {
+  // Chat: 502/504 are retried (proxy, the server is still working), and so is 503
+  // (the request did not reach the model provider). 500 is not: it may arrive after
+  // the model was called. 424 is not: the server saved it under the key, and a retry
+  // would get the same 424.
+  for (const [status, expected] of [[424, 1], [500, 1], [502, 3], [503, 3], [504, 3]]) {
     it(`chat: HTTP ${status} → ${expected} attempt(s), same key`, async () => {
       const { fetchMock, calls } = mockFetch(() => json(status, { error: { message: "x" } }, { "retry-after": "0" }));
       await assert.rejects(

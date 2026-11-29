@@ -5,6 +5,18 @@ released together with the same version numbers. [SemVer](https://semver.org/).
 
 ## Unreleased
 
+Changed:
+
+- Chat retries 503 (with the same idempotency key, within the chat retry
+  window). The server now answers 503 only when the request did not reach the
+  model provider or the provider rejected it, so nothing is charged and the
+  retry is safe. When the request reached the provider and no complete answer
+  came back, the server answers 424 `upstream_outcome_unknown` and stores it
+  under the key; the SDK does not retry it.
+- The descriptions of chat retries (README, errors, the `idempotency_key` /
+  `idempotencyKey` parameter) match the server: it stores a successful chat
+  response and a 424; a retry after a 500 may call the model again. The README
+  says the automatic key is `sdk-<uuid4>` (it said UUID v4).
 - Code comments and docstrings are in English, including the JSDoc in the
   published `.d.ts` files that IDEs show on hover. The code itself is
   unchanged.

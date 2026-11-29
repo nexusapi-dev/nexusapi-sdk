@@ -222,7 +222,7 @@ Signatures older than 5 minutes are rejected (change it with
   `Retry-After` (seconds, HTTP date, `retry-after-ms`; never waits longer than
   60 s). Configure with `maxRetries: N` in the client options. `signal` cancels
   the pause between retries.
-- **Automatic Idempotency-Key**: every POST gets a UUID v4 unless you pass your
+- **Automatic Idempotency-Key**: every POST gets an `sdk-<uuid4>` key unless you pass your
   own (8–256 printable ASCII characters). The server binds generations
   (`/generate`, `/v1/images`, `/v1/videos`) to the key, so a retry with the same
   key after a 5xx, a timeout or a dropped connection returns the same task and
@@ -234,10 +234,15 @@ Signatures older than 5 minutes are rejected (change it with
     server returns the same task. A 504 from `v1.images.generate` carries
     `taskId`, so you can wait for the task with
     `(await client.tasks.get(err.taskId)).wait()`.
-  - Chat: the server stores only successful responses, so a retry after a 5xx
-    calls the model again. That is why the SDK does not retry chat 500 and 503
-    itself, and makes other chat retries only within the first 14 minutes of the
-    call, while the server holds the key lock.
+  - Chat: the server stores a successful response under the key, and also a
+    424 `upstream_outcome_unknown`: the request reached the model, but no
+    complete answer came back, and nothing is charged. A retry with the same key
+    returns the stored response and does not call the model again; to try again
+    after a 424, call with a new `idempotencyKey` (or without one: the SDK makes a
+    new key). The SDK retries chat 429, 502, 503 and 504 itself, only within the
+    first 14 minutes of the call, while the server holds the key lock. It does
+    not retry a chat 500: it can come after the model was called, and a retry
+    would call it again.
   - A chat stream cannot be retried: the server does not store it.
   - Include `requestId` when you contact support; it finds the request in the
     logs.

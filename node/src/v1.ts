@@ -62,9 +62,10 @@ export interface ChatCompletionCreateParams {
   tool_choice?: unknown;
   response_format?: unknown;
   /**
-   * Without a stream the SDK generates the key itself: a retry after a failure returns
-   * the same response without a second charge. For a stream the key is sent only if
-   * passed explicitly.
+   * Without a stream the SDK generates the key itself: a retry with the same key returns
+   * the saved response (a successful one, or 424 if the outcome at the model is unknown)
+   * and does not call the model again. For a stream the key is sent only if passed
+   * explicitly.
    */
   idempotencyKey?: string;
   /** How long to wait for the response, ms. Default: at least 600000. */
