@@ -5,12 +5,13 @@ chat.completions (обычный ответ и SSE-стрим), v1.models, v1.im
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 
 import httpx
-import nexusapi.client as cm
 import pytest
 from nexusapi import (
     APITimeoutError,
@@ -73,12 +74,12 @@ COMPLETION = {
 
 @pytest.fixture
 def no_sleep(monkeypatch):
-    monkeypatch.setattr(cm.time, "sleep", lambda _: None)
+    monkeypatch.setattr(time, "sleep", lambda _: None)
 
     async def fake_sleep(_):
         return None
 
-    monkeypatch.setattr(cm.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
 
 # ============================================================
