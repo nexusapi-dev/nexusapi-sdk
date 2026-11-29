@@ -1,4 +1,4 @@
-"""`client.videos`: видео через POST /generate."""
+"""`client.videos`: videos via POST /generate."""
 from __future__ import annotations
 
 from typing import Any
@@ -9,7 +9,7 @@ from ._base import _AsyncResource, _Resource
 
 
 class Videos(_Resource):
-    """Видео — async-only по UX (на сервере): create() → Task → task.wait()."""
+    """Videos are always generated asynchronously: create() → Task → task.wait()."""
 
     def create(
         self,
@@ -21,19 +21,19 @@ class Videos(_Resource):
         idempotency_key: str | None = None,
         **extras: Any,
     ) -> Task:
-        """Создаёт видео-задачу. Возвращает Task в статусе pending.
+        """Creates a video task. Returns a Task with status pending.
 
         Args:
-            model: ID модели (например, "kling-v4"). См. client.models.list().
-            prompt: Текстовое описание.
-            duration: Длительность в секундах. None — дефолт модели.
-            aspect_ratio: "16:9" / "9:16" / "1:1" / etc. None — дефолт модели.
-            idempotency_key: Опционально. Если передан — retry с тем же ключом
-                вернёт тот же task_id без второго списания. Если None — SDK
-                сам сгенерит UUID, и retry в случае сбоя останутся безопасны.
-                См. docs.nexusapi.dev/concepts/idempotency.
-            **extras: Любые native-параметры модели (webhook_url, negative_prompt,
-                image_url для image-to-video, и т.д.) — передаются прямо в API.
+            model: Model ID (for example, "kling-v4"). See client.models.list().
+            prompt: Text description.
+            duration: Duration in seconds. None means the model default.
+            aspect_ratio: "16:9" / "9:16" / "1:1" / etc. None means the model default.
+            idempotency_key: Optional. If passed, a retry with the same key
+                returns the same task_id without a second charge. If None, the SDK
+                generates a UUID itself, and retries after a failure stay safe.
+                See docs.nexusapi.dev/concepts/idempotency.
+            **extras: Any native model parameters (webhook_url, negative_prompt,
+                image_url for image-to-video, etc.), passed straight to the API.
         """
         params = _build_generate_params(
             model=model, prompt=prompt, duration=duration,

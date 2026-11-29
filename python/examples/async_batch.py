@@ -1,4 +1,4 @@
-"""Несколько картинок параллельно на AsyncNexusClient.
+"""Several images in parallel with AsyncNexusClient.
 
     export NEXUSAPI_API_KEY=...
     python examples/async_batch.py

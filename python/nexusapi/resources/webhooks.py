@@ -1,4 +1,4 @@
-"""`client.webhooks`: секрет подписи вебхуков."""
+"""`client.webhooks`: the webhook signing secret."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -13,16 +13,16 @@ from ._base import _AsyncResource, _Resource
 
 
 class Webhooks(_Resource):
-    """Подпись вебхуков: секрет и проверка входящих запросов.
+    """Webhook signatures: the secret and verification of incoming requests.
 
-    Если сервис, принимающий вебхуки, знает API-ключ, проще всего
-    `client.webhooks.unwrap(body, headers)`: секрет вычисляется из ключа клиента.
-    Сервису без ключа — `nexusapi.webhooks.unwrap(body, headers, secret=...)`
-    с секретом из `client.webhooks.secret()`.
+    If the service receiving webhooks knows the API key, the simplest option is
+    `client.webhooks.unwrap(body, headers)`: the secret is derived from the client's key.
+    A service without the key uses `nexusapi.webhooks.unwrap(body, headers, secret=...)`
+    with the secret from `client.webhooks.secret()`.
     """
 
     def secret(self) -> str:
-        """GET /webhooks/secret — секрет `whsec_…` для задач этого ключа."""
+        """GET /webhooks/secret: the `whsec_…` secret for tasks of this key."""
         data = self._client._request("GET", "/webhooks/secret")
         return _require_secret(data)
 
@@ -34,11 +34,11 @@ class Webhooks(_Resource):
         secret: str | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> WebhookEvent:
-        """Проверяет подпись вебхука и возвращает событие. `payload` — сырое тело
-        запроса. Без `secret` берётся секрет ключа этого клиента.
+        """Verifies the webhook signature and returns the event. `payload` is the raw
+        request body. Without `secret`, the secret of this client's key is used.
 
         Raises:
-            WebhookVerificationError: подпись не прошла проверку.
+            WebhookVerificationError: the signature check failed.
         """
         return _webhooks.unwrap(
             payload, headers, secret or _webhooks.secret_from_api_key(self._client._api_key),
@@ -53,7 +53,7 @@ class Webhooks(_Resource):
         secret: str | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> None:
-        """Только проверка подписи (без разбора тела). См. unwrap()."""
+        """Only verifies the signature (does not parse the body). See unwrap()."""
         _webhooks.verify_signature(
             payload, headers, secret or _webhooks.secret_from_api_key(self._client._api_key),
             tolerance=tolerance,
@@ -61,8 +61,8 @@ class Webhooks(_Resource):
 
 
 class AsyncWebhooks(_AsyncResource):
-    """Async-вариант Webhooks: secret() — корутина, проверка подписи синхронная
-    (это чистые вычисления без сети)."""
+    """Async version of Webhooks: secret() is a coroutine, signature verification is
+    synchronous (it is pure computation without network access)."""
 
     async def secret(self) -> str:
         data = await self._client._request("GET", "/webhooks/secret")

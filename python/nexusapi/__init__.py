@@ -1,30 +1,30 @@
 """NexusAPI Python SDK.
 
-Sync (NexusClient) и async (AsyncNexusClient) клиенты с одинаковым публичным
-API. Auto-retries на 5xx/429/network errors, auto Idempotency-Key для POST.
+Sync (NexusClient) and async (AsyncNexusClient) clients with the same public
+API. Auto-retries on 5xx/429/network errors, auto Idempotency-Key for POST.
 
 Quickstart — sync:
 
     from nexusapi import NexusClient
 
-    with NexusClient() as client:  # ключ из NEXUSAPI_API_KEY
+    with NexusClient() as client:  # API key from NEXUSAPI_API_KEY
         # Image (built-in polling)
         img = client.images.generate(model="nano-banana", prompt="a cat")
         print(img.image_url)
 
-        # Video (получаем Task, ждём отдельно)
+        # Video (returns a Task, wait for it separately)
         task = client.videos.create(model="kling-v4", prompt="a cat", duration=5)
         task.wait()
         print(task.video_url)
 
-        # Текст (OpenAI-совместимый /v1/chat/completions)
+        # Text (OpenAI-compatible /v1/chat/completions)
         reply = client.chat.completions.create(
             model="claude-sonnet-5",
-            messages=[{"role": "user", "content": "Привет"}],
+            messages=[{"role": "user", "content": "Hi!"}],
         )
         print(reply["choices"][0]["message"]["content"])
 
-        # Стрим
+        # Stream
         with client.chat.completions.create(
             model="claude-sonnet-5", messages=[...], stream=True,
         ) as stream:
@@ -78,7 +78,7 @@ from .errors import (
 
 __version__ = "0.5.1"
 
-__all__ = [  # noqa: RUF022 — сгруппировано по смыслу
+__all__ = [  # noqa: RUF022 — grouped by meaning
     # Clients
     "NexusClient",
     "AsyncNexusClient",

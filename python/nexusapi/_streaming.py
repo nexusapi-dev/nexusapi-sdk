@@ -1,4 +1,4 @@
-"""SSE-стрим чата: разбор событий, сборка итогового ответа, Stream и AsyncStream."""
+"""Chat SSE stream: event parsing, assembling the final response, Stream and AsyncStream."""
 from __future__ import annotations
 
 import copy
@@ -19,10 +19,10 @@ _LINE_BREAK = re.compile(r"\r\n|\r|\n")
 
 
 class _SSEDecoder:
-    """Разбирает поток текста в payload'ы `data:` событий SSE.
+    """Parses a text stream into the payloads of SSE `data:` events.
 
-    Свой разбор вместо `iter_lines()`, чтобы не зависеть от того, как разные
-    версии httpx отдают пустые строки (а пустая строка — граница события).
+    Our own parser instead of `iter_lines()`, so as not to depend on how different
+    httpx versions yield empty lines (and an empty line is an event boundary).
     """
 
     def __init__(self) -> None:
@@ -31,7 +31,7 @@ class _SSEDecoder:
 
     def feed(self, chunk: str) -> list[str]:
         text = self._pending + chunk
-        # '\r' в конце может оказаться первой половиной '\r\n' — ждём следующий кусок.
+        # A trailing '\r' may be the first half of '\r\n': wait for the next piece.
         hold_cr = text.endswith("\r")
         if hold_cr:
             text = text[:-1]
@@ -64,7 +64,7 @@ class _SSEDecoder:
             self._data = []
             return event
         if line.startswith(":"):
-            return None  # комментарий / keep-alive
+            return None  # comment / keep-alive
         name, _, value = line.partition(":")
         value = value.removeprefix(" ")
         if name == "data":
@@ -76,7 +76,7 @@ _STREAM_DONE = object()
 
 
 def _decode_stream_event(payload: str) -> Any:
-    """`[DONE]` → _STREAM_DONE; JSON-chunk → dict; ошибка внутри стрима → StreamError."""
+    """`[DONE]` → _STREAM_DONE; JSON chunk → dict; error inside the stream → StreamError."""
     if payload.strip() == "[DONE]":
         return _STREAM_DONE
     try:
@@ -100,9 +100,9 @@ def _choice_index(value: Any) -> int:
 
 
 def _merge_fragment(target: dict[str, Any], fragment: Mapping[str, Any]) -> None:
-    """Склеивает дельту так же, как сервер: строки дописываются (кроме `role`,
-    `id`, `type` — они заменяются), словари сливаются, списки дополняются,
-    остальное заменяется. `None` не затирает уже пришедшее значение."""
+    """Merges a delta the same way the server does: strings are appended (except
+    `role`, `id`, `type`, which are replaced), dicts are merged, lists are extended,
+    everything else is replaced. `None` does not overwrite a value already received."""
     for key, value in fragment.items():
         if value is None:
             target.setdefault(key, None)
@@ -126,10 +126,10 @@ def _merge_fragment(target: dict[str, Any], fragment: Mapping[str, Any]) -> None
 
 
 class _ChunkAccumulator:
-    """Собирает чанки `chat.completion.chunk` в один ответ `chat.completion` по
-    тем же правилам, что и сервер для обычного ответа: текст, reasoning,
-    refusal, logprobs и вызовы инструментов (их куски склеиваются по `index`),
-    finish_reason и usage. Неизвестные поля не теряются."""
+    """Assembles `chat.completion.chunk` chunks into one `chat.completion` response
+    by the same rules the server uses for a regular response: text, reasoning,
+    refusal, logprobs and tool calls (their pieces are joined by `index`),
+    finish_reason and usage. Unknown fields are not lost."""
 
     def __init__(self) -> None:
         self.result: dict[str, Any] = {"object": "chat.completion"}
@@ -194,20 +194,20 @@ class _ChunkAccumulator:
 
 
 class Stream:
-    """SSE-стрим `chat.completion.chunk`. Итерируется по dict-чанкам.
+    """SSE stream of `chat.completion.chunk`. Iterates over dict chunks.
 
         with client.chat.completions.create(..., stream=True) as stream:
             for chunk in stream:
                 delta = chunk["choices"][0]["delta"] if chunk["choices"] else {}
                 print(delta.get("content") or "", end="")
 
-    Соединение закрывается, когда стрим дочитан, при выходе из `with` или
-    при `close()`. Обрыв посреди стрима — NetworkError (без повтора);
-    ошибка, присланная сервером внутри стрима, — StreamError.
+    The connection is closed when the stream is read to the end, on leaving `with`
+    or on `close()`. A dropped connection mid-stream raises NetworkError (no retry);
+    an error the server sends inside the stream raises StreamError.
 
-    `text()` и `final_completion()` учитывают и чанки, уже прочитанные в
-    цикле, и дочитывают остаток; повторный вызов вернёт тот же результат.
-    После `close()` они вернут то, что успело прийти (`finish_reason` — None).
+    `text()` and `final_completion()` include chunks already read in a loop
+    and read the rest; a second call returns the same result.
+    After `close()` they return what has arrived so far (`finish_reason` is None).
     """
 
     def __init__(self, response: httpx.Response):
@@ -256,18 +256,18 @@ class Stream:
         return self._accumulator
 
     def text(self) -> str:
-        """Дочитывает стрим и возвращает весь текст ответа (первый вариант)."""
+        """Reads the rest of the stream and returns the whole reply text (first choice)."""
         return self._drain().text()
 
     def final_completion(self) -> ChatCompletion:
-        """Дочитывает стрим и собирает обычный ответ `chat.completion`: текст,
-        вызовы инструментов, finish_reason и usage (если сервер его прислал)."""
+        """Reads the rest of the stream and assembles a regular `chat.completion` response:
+        text, tool calls, finish_reason and usage (if the server sent it)."""
         return self._drain().completion()
 
     def close(self) -> None:
         try:
             self._iterator.close()
-        except ValueError:  # генератор сейчас выполняется в другом потоке
+        except ValueError:  # the generator is currently running in another thread
             pass
         self.response.close()
 
@@ -279,8 +279,8 @@ class Stream:
 
 
 class AsyncStream:
-    """Async-вариант Stream: `async for chunk in stream`; помощники `text()` и
-    `final_completion()` работают так же, как у Stream."""
+    """Async version of Stream: `async for chunk in stream`; the `text()` and
+    `final_completion()` helpers work the same way as in Stream."""
 
     def __init__(self, response: httpx.Response):
         self.response = response
@@ -328,17 +328,17 @@ class AsyncStream:
         return self._accumulator
 
     async def text(self) -> str:
-        """Дочитывает стрим и возвращает весь текст ответа (первый вариант)."""
+        """Reads the rest of the stream and returns the whole reply text (first choice)."""
         return (await self._drain()).text()
 
     async def final_completion(self) -> ChatCompletion:
-        """Дочитывает стрим и собирает обычный ответ `chat.completion`."""
+        """Reads the rest of the stream and assembles a regular `chat.completion` response."""
         return (await self._drain()).completion()
 
     async def close(self) -> None:
         try:
             await self._iterator.aclose()
-        except RuntimeError:  # генератор сейчас выполняется в другой задаче
+        except RuntimeError:  # the generator is currently running in another asyncio task
             pass
         await self.response.aclose()
 

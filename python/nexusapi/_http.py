@@ -1,4 +1,4 @@
-"""Ошибки HTTP, повторы и разбор ответов: общее для sync и async клиента."""
+"""HTTP errors, retries and response parsing shared by the sync and async clients."""
 from __future__ import annotations
 
 import email.utils
@@ -25,9 +25,9 @@ from ._constants import (
 
 
 def _backoff_delay(attempt: int) -> float:
-    """Exponential backoff с jitter. attempt начинается с 0.
+    """Exponential backoff with jitter. attempt starts at 0.
 
-    0 → 0.5..0.625s, 1 → 1..1.25s, 2 → 2..2.5s, 3+ → 4..5s (jitter до +25%).
+    0 → 0.5..0.625s, 1 → 1..1.25s, 2 → 2..2.5s, 3+ → 4..5s (jitter up to +25%).
     """
     base: float = min(4.0, 0.5 * (2 ** attempt))
     return base * random.uniform(1.0, 1.25)
@@ -39,7 +39,7 @@ def _truncate(text: str, limit: int = _MAX_ERROR_MESSAGE) -> str:
 
 
 def _error_message(body: Any, text: str, status_code: int) -> str:
-    """Сообщение об ошибке из тела ответа любой формы, не длиннее 500 символов."""
+    """Error message from a response body of any shape, at most 500 characters."""
     message: Any = None
     if isinstance(body, dict):
         err = body.get("error")
@@ -53,7 +53,7 @@ def _error_message(body: Any, text: str, status_code: int) -> str:
         elif not message and isinstance(detail, list) and detail:
             first = detail[0]
             if isinstance(first, dict):
-                # Pydantic-валидация: [{"loc": [...], "msg": ...}]
+                # Pydantic validation: [{"loc": [...], "msg": ...}]
                 loc = ".".join(str(x) for x in (first.get("loc") or [])[1:]) or "request"
                 message = f"{loc}: {first.get('msg') or 'invalid'}"
             else:
@@ -68,16 +68,15 @@ def _error_message(body: Any, text: str, status_code: int) -> str:
 
 
 def _parse_error(resp: httpx.Response) -> tuple[str, type[errors.APIStatusError], Any]:
-    """Парсит response → (message, exception_class, response_body).
+    """Parses a response → (message, exception_class, response_body).
 
-    Используется в обоих sync/async вариантах _raise_for_status — extract
-    в отдельный helper потому что respond_status маппинг и message-extraction
-    одинаковы.
+    Used by _status_error for both the sync and async clients: the status to
+    exception mapping and the message extraction are the same.
     """
     text = ""
     try:
         text = resp.text
-    except Exception:  # noqa: BLE001 — битая кодировка: сообщение будет "HTTP <код>"
+    except Exception:  # noqa: BLE001 — broken encoding: the message will be "HTTP <code>"
         text = ""
     body: Any = None
     try:
@@ -103,9 +102,9 @@ def _parse_error(resp: httpx.Response) -> tuple[str, type[errors.APIStatusError]
 
 
 def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
-    """Retry-After в секундах: `retry-after-ms`, `retry-after` (секунды или
-    HTTP-дата). None, если заголовка нет или значение негодное (отрицательное,
-    не число, больше _MAX_RETRY_AFTER)."""
+    """Retry-After in seconds: `retry-after-ms`, `retry-after` (seconds or an
+    HTTP date). None if the header is missing or the value is unusable (negative,
+    not a number, greater than _MAX_RETRY_AFTER)."""
     value: float | None = None
     raw_ms = headers.get("retry-after-ms")
     raw = headers.get("retry-after")
@@ -126,8 +125,8 @@ def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
 
 
 class _RetryBudget:
-    """Когда ещё можно повторить: число попыток, общий дедлайн вызова (явный
-    timeout метода) и окно повторов (чат)."""
+    """When a retry is still allowed: the number of attempts, the call's overall
+    deadline (an explicit method timeout) and the retry window (chat)."""
 
     def __init__(
         self, max_retries: int, deadline: float | None, retry_window: float | None,
@@ -140,8 +139,9 @@ class _RetryBudget:
         self.conflict_deadline: float | None = None
 
     def allows(self, delay: float) -> bool:
-        """Повтор уйдёт через `delay` секунд: и он, а не только решение о нём,
-        должен попасть в окно повторов и в общий дедлайн."""
+        """The retry goes out in `delay` seconds: the retry itself, not just the
+        decision to make it, must fall within the retry window and the overall
+        deadline."""
         now = time.monotonic()
         if self.window_end is not None and now + delay >= self.window_end:
             return False
@@ -151,7 +151,7 @@ class _RetryBudget:
         return self.attempt < self.max_retries and self.allows(delay)
 
     def attempt_timeout(self, timeout: Any) -> Any:
-        """Таймаут попытки, урезанный до остатка общего дедлайна."""
+        """The attempt timeout, cut down to what is left of the overall deadline."""
         if self.deadline is None:
             return timeout
         remaining = max(0.001, self.deadline - time.monotonic())
@@ -174,8 +174,8 @@ def _deadline(timeout: float | None) -> float | None:
 
 
 def _set_header(headers: dict[str, str], name: str, value: str) -> None:
-    """Ставит заголовок без учёта регистра: `authorization` и `Authorization` —
-    один заголовок, иначе httpx отправил бы оба."""
+    """Sets a header case-insensitively: `authorization` and `Authorization` are
+    one header, otherwise httpx would send both."""
     lower = name.lower()
     for key in [k for k in headers if k.lower() == lower]:
         del headers[key]
@@ -191,16 +191,16 @@ def _get_header(headers: Mapping[str, str], name: str) -> str | None:
 
 
 def _retry_delay(resp: httpx.Response, attempt: int) -> float:
-    """Задержка перед повтором: Retry-After, если он разумный, иначе backoff."""
+    """Delay before a retry: Retry-After if it is reasonable, otherwise backoff."""
     retry_after = _parse_retry_after(resp.headers)
     return retry_after if retry_after is not None else _backoff_delay(attempt)
 
 
 def _generate_idempotency_key(user_key: str | None) -> str:
-    """Возвращает user_key если задан, иначе генерит свой UUID v4.
+    """Returns user_key if given, otherwise generates a UUID v4.
 
-    `sdk-` префикс помогает отличать в логах что ключ автогенерирован клиентом
-    (а не передан юзером).
+    The `sdk-` prefix tells apart in logs a key generated by the client from
+    one passed by the user.
     """
     if user_key:
         _validate_idempotency_key(user_key)
@@ -209,14 +209,14 @@ def _generate_idempotency_key(user_key: str | None) -> str:
 
 
 def _validate_idempotency_key(key: str) -> None:
-    """Сервер принимает ключи 8–256 символов; проверяем до отправки."""
+    """The server accepts keys of 8–256 characters; check before sending."""
     if not 8 <= len(key) <= 256:
         raise ValueError("idempotency_key must be 8-256 characters long")
 
 
 def _retryable_transport_error(e: Exception, retry_sent_errors: bool) -> bool:
     if not isinstance(e, (httpx.NetworkError, httpx.TimeoutException)):
-        return False  # протокол/прокси/неверный URL — повтор не поможет
+        return False  # protocol/proxy/invalid URL: a retry won't help
     return retry_sent_errors or isinstance(e, _NOT_SENT_ERRORS)
 
 
@@ -265,7 +265,7 @@ def _status_error(resp: httpx.Response, idem_key: str | None) -> errors.APIStatu
             value = detail.get(name)
             if isinstance(value, str):
                 setattr(err, name, value)
-        # 504 у /v1/images: задача идёт и будет оплачена — её id.
+        # 504 from /v1/images: the task is running and will be charged; this is its id.
         task_id = detail.get("task_id")
         if isinstance(task_id, str) and task_id:
             err.task_id = task_id
@@ -316,8 +316,8 @@ def _long_timeout(
     timeout: float | None,
     minimum: float = DEFAULT_LONG_REQUEST_TIMEOUT,
 ) -> httpx.Timeout:
-    """Таймаут для долгих запросов: чтение — `timeout` или не меньше `minimum`,
-    подключение — обычный таймаут клиента."""
+    """Timeout for long requests: read is `timeout` or at least `minimum`,
+    connect is the client's regular timeout."""
     if isinstance(client_timeout, httpx.Timeout):
         connect, base = client_timeout.connect, client_timeout.read
     else:
@@ -325,7 +325,7 @@ def _long_timeout(
     if timeout is not None:
         read = timeout
     elif base is None:
-        read = None  # клиент без таймаута — так и оставляем
+        read = None  # the client has no timeout: leave it that way
     else:
         read = max(base, minimum)
     if connect is not None and read is not None:

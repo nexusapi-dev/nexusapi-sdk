@@ -1,4 +1,4 @@
-"""Задачи генерации: Task (sync) и AsyncTask с ожиданием результата."""
+"""Generation tasks: Task (sync) and AsyncTask, with waiting for the result."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class _TaskBase:
-    """Общие поля + read-only properties для sync/async Task."""
+    """Shared fields + read-only properties for the sync/async Task."""
     id: str
     status: str
     model: str | None = None
@@ -38,13 +38,13 @@ class _TaskBase:
         clone = self.__class__.__new__(self.__class__)
         memo[id(self)] = clone
         for key, value in self.__dict__.items():
-            # Клиент (пул соединений) не копируем — копия задачи работает через тот же.
+            # The client (connection pool) is not copied: the task copy uses the same one.
             clone.__dict__[key] = value if key == "_client" else copy.deepcopy(value, memo)
         return clone
 
     def __getstate__(self) -> dict[str, Any]:
-        # Без клиента: в нём HTTP-пул и ключ API. После unpickle задачу можно
-        # прочитать, а для refresh()/wait() — получить заново через tasks.get().
+        # Without the client: it holds the HTTP pool and the API key. After unpickling
+        # the task can be read; for refresh()/wait() fetch it again with tasks.get().
         state = self.__dict__.copy()
         state["_client"] = None
         return state
@@ -58,7 +58,7 @@ class _TaskBase:
 
     @property
     def image_url(self) -> str | None:
-        """Берёт image_urls[0] (для моделей возвращающих список) или image_url."""
+        """Takes image_urls[0] (for models that return a list) or image_url."""
         r = self._result_dict()
         urls = r.get("image_urls")
         if isinstance(urls, list) and urls:
@@ -72,7 +72,7 @@ class _TaskBase:
 
     @property
     def audio_url(self) -> str | None:
-        """Берёт audio_urls[0] (Suno и др.) или audio_url."""
+        """Takes audio_urls[0] (Suno and others) or audio_url."""
         r = self._result_dict()
         urls = r.get("audio_urls")
         if isinstance(urls, list) and urls:
@@ -108,7 +108,7 @@ def _str_or_none(value: Any) -> str | None:
 
 
 def _is_transient(e: errors.NexusError) -> bool:
-    """Ошибка опроса, которую стоит переждать, а не прерывать ожидание задачи."""
+    """A polling error worth waiting out instead of aborting the wait for the task."""
     if isinstance(e, errors.NetworkError):
         return True
     return e.status_code is not None and (e.status_code == 429 or e.status_code >= 500)
@@ -116,14 +116,14 @@ def _is_transient(e: errors.NexusError) -> bool:
 
 @dataclass
 class Task(_TaskBase):
-    """Sync Task. Возвращается всеми create/generate-методами NexusClient."""
+    """Sync Task. Returned by all create/generate methods of NexusClient."""
 
-    # Приватная ссылка на клиент для refresh()/wait(). field(compare=False)
-    # чтобы dataclass __eq__ не учитывал client при сравнении тасков.
+    # Private reference to the client for refresh()/wait(). field(compare=False)
+    # so that the dataclass __eq__ ignores the client when comparing tasks.
     _client: NexusClient | None = field(default=None, repr=False, compare=False)
 
     def refresh(self) -> Task:
-        """Перезапрашивает статус. Возвращает self для chain'инга."""
+        """Fetches the status again. Returns self for chaining."""
         if self._client is None:
             raise errors.NexusError("Task is not bound to a client — cannot refresh")
         fresh = self._client.tasks.get(self.id)
@@ -139,14 +139,14 @@ class Task(_TaskBase):
         timeout: float = DEFAULT_VIDEO_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_VIDEO_POLL_INTERVAL,
     ) -> Task:
-        """Блокируется до завершения задачи.
+        """Blocks until the task finishes.
 
-        Временные ошибки опроса (сеть, 429, 5xx) пережидает до дедлайна.
+        Waits out transient polling errors (network, 429, 5xx) until the deadline.
 
         Raises:
-            NexusTimeoutError: задача не завершилась за `timeout` секунд; она
-                продолжает идти — `.task` можно дождаться ещё раз.
-            TaskFailedError: задача завершилась со status='failed'.
+            NexusTimeoutError: the task did not finish within `timeout` seconds; it
+                keeps running, and you can wait for `.task` again.
+            TaskFailedError: the task finished with status='failed'.
         """
         deadline = time.monotonic() + timeout
         while not self.is_done:
@@ -168,9 +168,9 @@ class Task(_TaskBase):
 
 @dataclass
 class AsyncTask(_TaskBase):
-    """Async Task. Возвращается всеми create/generate-методами AsyncNexusClient.
+    """Async Task. Returned by all create/generate methods of AsyncNexusClient.
 
-    Идентичен Task по полям/properties, но `refresh()` и `wait()` — async.
+    Same fields/properties as Task, but `refresh()` and `wait()` are async.
     """
 
     _client: AsyncNexusClient | None = field(default=None, repr=False, compare=False)
@@ -218,14 +218,14 @@ def _build_generate_params(
     aspect_ratio: str | None = None,
     extras: dict[str, Any],
 ) -> dict[str, Any]:
-    """Собирает params для POST /generate из именованных + extras kwargs."""
+    """Builds params for POST /generate from the named + extras kwargs."""
     params: dict[str, Any] = {"model_name": model, "prompt": prompt}
     if duration is not None:
         params["duration"] = duration
     if aspect_ratio is not None:
         params["aspect_ratio"] = aspect_ratio
-    # extras — все native-параметры (webhook_url, negative_prompt, image_url, ...).
-    # Фильтруем None чтобы не слать "image_url": null если юзер просто не передал.
+    # extras are all the native parameters (webhook_url, negative_prompt, image_url, ...).
+    # Filter out None so as not to send "image_url": null when the user just didn't pass it.
     for k, v in extras.items():
         if v is not None:
             params[k] = v
@@ -249,7 +249,7 @@ def _require_task_id(data: Any, idem_key: str | None = None) -> str:
 
 
 def _task_kwargs(data: Any) -> dict[str, Any]:
-    """Поля Task из ответа GET /tasks/{id}."""
+    """Task fields from a GET /tasks/{id} response."""
     task_id = _require_task_id(data)
     status = data.get("status")
     if not isinstance(status, str):

@@ -1,16 +1,16 @@
-"""Типы ответов API (TypedDict).
+"""API response types (TypedDict).
 
-Во время выполнения это обычные dict — `reply["choices"][0]["message"]["content"]`
-работает как раньше, а mypy / pyright знают поля. Все TypedDict объявлены с
-`total=False`: сервер может не прислать необязательное поле и может добавить
-новые, поэтому код не должен полагаться на полный набор ключей.
+At runtime these are plain dicts: `reply["choices"][0]["message"]["content"]`
+works as before, while mypy / pyright know the fields. All TypedDicts are declared with
+`total=False`: the server may omit an optional field and may add new ones, so code
+should not rely on the full set of keys.
 """
 from __future__ import annotations
 
 from typing import Any, Literal, TypedDict
 
 # ============================================================
-# Чат: POST /v1/chat/completions
+# Chat: POST /v1/chat/completions
 # ============================================================
 
 
@@ -108,12 +108,12 @@ class Video(TypedDict, total=False):
     seconds: str | None
     quality: str | None
     error: VideoError | None
-    #: Ссылка на готовое видео (когда status = "completed").
+    #: URL of the finished video (when status = "completed").
     url: str | None
 
 
 # ============================================================
-# Каталог GET /public/models
+# Catalog GET /public/models
 # ============================================================
 
 
@@ -153,12 +153,12 @@ class ModelInfo(TypedDict, total=False):
 
 
 # ============================================================
-# Вебхуки
+# Webhooks
 # ============================================================
 
 
 class WebhookEvent(TypedDict, total=False):
-    """Тело вебхука о завершении задачи."""
+    """Body of the webhook sent when a task finishes."""
 
     task_id: str
     status: Literal["completed", "failed"]
@@ -167,7 +167,7 @@ class WebhookEvent(TypedDict, total=False):
 
 
 class WebhookSecret(TypedDict, total=False):
-    """Ответ GET /webhooks/secret."""
+    """Response of GET /webhooks/secret."""
 
     secret: str
     algorithm: str

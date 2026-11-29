@@ -1,4 +1,4 @@
-"""`client.images`: изображения через POST /generate с ожиданием результата."""
+"""`client.images`: images via POST /generate, with waiting for the result."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,8 +10,8 @@ from ._base import _AsyncResource, _Resource
 
 
 class Images(_Resource):
-    """Изображения. По умолчанию generate() ждёт завершения; wait=False вернёт
-    Task в pending для ручного polling'а."""
+    """Images. By default generate() waits for completion; wait=False returns
+    a pending Task for manual polling."""
 
     def generate(
         self,
@@ -25,7 +25,7 @@ class Images(_Resource):
         idempotency_key: str | None = None,
         **extras: Any,
     ) -> Task:
-        """Создаёт image-задачу и (по умолчанию) ждёт завершения."""
+        """Creates an image task and (by default) waits for it to finish."""
         params = _build_generate_params(
             model=model, prompt=prompt, aspect_ratio=aspect_ratio, extras=extras,
         )

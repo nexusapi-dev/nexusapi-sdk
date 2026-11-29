@@ -1,45 +1,46 @@
-"""Иерархия исключений SDK.
+"""SDK exception hierarchy.
 
-Все исключения наследуются от NexusError — `except NexusError` ловит всё.
+All exceptions inherit from NexusError, so `except NexusError` catches everything.
 
     NexusError
-    ├── APIStatusError              HTTP-ответ с ошибкой (есть status_code)
+    ├── APIStatusError              HTTP error response (has status_code)
     │   ├── ValidationError         400 / 422
-    │   ├── AuthenticationError     401 (и нет ключа при создании клиента)
+    │   ├── AuthenticationError     401 (also no API key when creating the client)
     │   ├── BillingError            402
-    │   ├── PermissionError         403 (экспортируется как NexusPermissionError)
+    │   ├── PermissionError         403 (exported as NexusPermissionError)
     │   ├── NotFoundError           404
     │   ├── ConflictError           409
     │   ├── RateLimitError          429
     │   └── InternalServerError     5xx
-    ├── NetworkError                ответа нет: соединение, обрыв
-    │   └── APITimeoutError         истёк таймаут запроса
-    ├── APIResponseValidationError  ответ не того формата
-    ├── StreamError                 ошибка внутри SSE-стрима
-    ├── TimeoutError                task.wait() не дождался (NexusTimeoutError)
-    ├── TaskFailedError             задача завершилась с ошибкой
-    └── WebhookVerificationError    подпись вебхука не прошла проверку
+    ├── NetworkError                no response: connection failed or dropped
+    │   └── APITimeoutError         request timeout expired
+    ├── APIResponseValidationError  response in an unexpected format
+    ├── StreamError                 error inside an SSE stream
+    ├── TimeoutError                task.wait() gave up waiting (NexusTimeoutError)
+    ├── TaskFailedError             task finished with an error
+    └── WebhookVerificationError    webhook signature failed verification
 """
 from collections.abc import Mapping
 from typing import Any
 
 
 class NexusError(Exception):
-    """Базовое исключение SDK.
+    """Base SDK exception.
 
-    Атрибуты (все могут быть None):
-        status_code: HTTP-статус ответа.
-        response_body: тело ответа (dict, если сервер вернул JSON).
-        headers: заголовки ответа.
-        request_id: X-Request-Id ответа — укажите его, когда пишете в поддержку.
-        code, type, param: поля объекта ошибки в формате OpenAI (/v1).
-        idempotency_key: Idempotency-Key запроса. Генерации (/generate,
-            /v1/images, /v1/videos) сервер привязывает к ключу: повтор с тем же
-            ключом вернёт ту же задачу и не спишет деньги второй раз — даже
-            после 5xx или обрыва. Для чата сервер хранит только успешный ответ:
-            после 5xx повтор вызовет модель снова.
-        task_id, task: задача, к которой относится ошибка (ожидание задачи,
-            504 у /v1/images).
+    Attributes (any of them may be None):
+        status_code: HTTP status of the response.
+        response_body: response body (a dict if the server returned JSON).
+        headers: response headers.
+        request_id: X-Request-Id of the response; include it when contacting support.
+        code, type, param: fields of the OpenAI-format error object (/v1).
+        idempotency_key: the request's idempotency key. The server binds
+            generations (/generate, /v1/images, /v1/videos) to the key: a retry
+            with the same key returns the same task and does not charge a second
+            time, even after a 5xx or a dropped connection. For chat the server
+            stores only a successful response: after a 5xx a retry calls the
+            model again.
+        task_id, task: the task the error refers to (waiting for a task,
+            504 from /v1/images).
     """
 
     def __init__(
@@ -72,86 +73,88 @@ class NexusError(Exception):
 
 
 class APIStatusError(NexusError):
-    """API ответил HTTP-ошибкой. Подклассы — по статусу; прочие статусы
-    (например, 413 или 424) приходят как APIStatusError."""
+    """The API returned an HTTP error. Subclasses are per status; other statuses
+    (for example, 413 or 424) arrive as APIStatusError."""
 
 
 class AuthenticationError(APIStatusError):
-    """401 — ключ невалидный или отозван (или ключа нет при создании клиента)."""
+    """401: the API key is invalid or revoked (or missing when creating the client)."""
 
 
 class PermissionError(APIStatusError):
-    """403 — ограничения ключа (IP / allowed_models)."""
+    """403: API key restrictions (IP / allowed_models)."""
 
 
 class BillingError(APIStatusError):
-    """402 — баланса не хватает."""
+    """402: insufficient balance."""
 
 
 class RateLimitError(APIStatusError):
-    """429 — превышен rate_limit_per_min ключа."""
+    """429: the API key's rate_limit_per_min is exceeded."""
 
 
 class ValidationError(APIStatusError):
-    """400/422 — невалидные параметры запроса."""
+    """400/422: invalid request parameters."""
 
 
 class NotFoundError(APIStatusError):
-    """404 — задача / ключ / модель не найдены."""
+    """404: task / API key / model not found."""
 
 
 class ConflictError(APIStatusError):
-    """409 — запрос с этим Idempotency-Key ещё выполняется на сервере.
+    """409: a request with this idempotency key is still running on the server.
 
-    Если 409 вызван повтором самого SDK, SDK ждёт до ~2 минут, пока первый
-    запрос закончится. Повторите позже с тем же ключом: сервер вернёт результат
-    первого запроса.
+    If the 409 was caused by the SDK's own retry, the SDK waits up to ~2 minutes
+    for the first request to finish. Retry later with the same key: the server
+    returns the result of the first request.
     """
 
 
 class InternalServerError(APIStatusError):
-    """5xx — ошибка на стороне сервера (после повторов SDK)."""
+    """5xx: server-side error (after the SDK's retries)."""
 
 
 class NetworkError(NexusError):
-    """Ответа нет: не удалось подключиться или соединение оборвалось, повторы
-    SDK исчерпаны. Если запрос успел уйти, повторяйте с тем же
-    `idempotency_key` — см. NexusError.idempotency_key."""
+    """No response: the connection failed or was dropped, and the SDK's retries
+    are exhausted. If the request may have been sent, retry with the same
+    `idempotency_key`; see NexusError.idempotency_key."""
 
 
 class APITimeoutError(NetworkError):
-    """Истёк таймаут запроса (подключения или ожидания ответа)."""
+    """The request timeout expired (connecting or waiting for the response)."""
 
 
 class APIResponseValidationError(NexusError):
-    """Ответ сервера не того формата: не JSON (например, HTML-страница прокси)
-    или без обязательного поля. `.response_body` — начало тела ответа."""
+    """The server response is in an unexpected format: not JSON (for example, a
+    proxy's HTML page) or missing a required field. `.response_body` is the start
+    of the response body."""
 
 
 class StreamError(NexusError):
-    """Ошибка, которую сервер прислал внутри SSE-стрима (после 200 OK).
+    """An error the server sent inside an SSE stream (after 200 OK).
 
-    `.response_body` — событие целиком, например
+    `.response_body` is the whole event, for example
     `{"error": {"message", "type", "code"}}`.
     """
 
 
 class TimeoutError(NexusError):
-    """Task.wait() превысил deadline без завершения задачи (client-side).
+    """Task.wait() passed its deadline before the task finished (client-side).
 
-    Задача при этом продолжает выполняться: `.task_id` / `.task` — чтобы
-    дождаться её позже, а не создавать (и оплачивать) новую.
+    The task keeps running: use `.task_id` / `.task` to wait for it later
+    instead of creating (and paying for) a new one.
     """
 
 
 class TaskFailedError(NexusError):
-    """Задача завершилась со status='failed' — провайдер не смог сгенерировать.
+    """The task finished with status='failed': the provider could not generate.
 
-    Деньги при этом уже возвращены на ключ. См. `.task_id` и
+    The money has already been refunded to the API key. See `.task_id` and
     `.response_body["error"]`.
     """
 
 
 class WebhookVerificationError(NexusError):
-    """Подпись вебхука не прошла проверку: нет заголовков, подпись не совпала
-    или запрос слишком старый. Такой запрос нужно отклонить (ответить 400)."""
+    """The webhook signature failed verification: headers are missing, the
+    signature does not match, or the request is too old. Reject such a request
+    (respond with 400)."""

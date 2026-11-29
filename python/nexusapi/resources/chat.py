@@ -1,4 +1,4 @@
-"""`client.chat.completions`: OpenAI-совместимый чат, обычный ответ и SSE-стрим."""
+"""`client.chat.completions`: OpenAI-compatible chat, regular response and SSE stream."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 class ChatCompletions(_Resource):
-    """POST /v1/chat/completions — текстовые модели (Claude, GPT) в формате OpenAI."""
+    """POST /v1/chat/completions: text models (Claude, GPT) in the OpenAI format."""
 
     @overload
     def create(
@@ -64,23 +64,23 @@ class ChatCompletions(_Resource):
         timeout: float | None = None,
         **extras: Any,
     ) -> ChatCompletion | Stream:
-        """Ответ модели. Без stream — dict в формате OpenAI `chat.completion`
+        """The model's reply. Without stream, a dict in the OpenAI `chat.completion` format
         (`reply["choices"][0]["message"]["content"]`, `reply["usage"]`).
-        С `stream=True` — Stream с чанками `chat.completion.chunk`.
+        With `stream=True`, a Stream of `chat.completion.chunk` chunks.
 
         Args:
-            model: например "claude-sonnet-5", "gpt-6-luna". Список —
-                client.v1.models.list() или docs.nexusapi.dev/models/llm.
-            messages: сообщения OpenAI Chat Completions (в т.ч. блоки
-                image_url для моделей с Vision).
-            stream: True — SSE-стрим.
-            idempotency_key: без стрима SDK генерирует ключ сам, и повтор
-                после сбоя вернёт тот же ответ без второго списания. Для
-                стрима ключ уходит, только если передан явно.
-            timeout: таймаут чтения ответа, с. По умолчанию не меньше 600.
+            model: for example "claude-sonnet-5", "gpt-6-luna". For the list, see
+                client.v1.models.list() or docs.nexusapi.dev/models/llm.
+            messages: OpenAI Chat Completions messages (including image_url
+                blocks for models with Vision).
+            stream: True for an SSE stream.
+            idempotency_key: without a stream the SDK generates the key itself, and a
+                retry after a failure returns the same response without a second
+                charge. For a stream the key is sent only if passed explicitly.
+            timeout: read timeout for the response, s. At least 600 by default.
             **extras: max_tokens, temperature, tools, tool_choice,
-                response_format, reasoning_effort и другие поля OpenAI API —
-                передаются как есть.
+                response_format, reasoning_effort and other OpenAI API fields,
+                passed as is.
         """
         body = _build_body({"model": model, "messages": messages}, extras)
         read_timeout = self._client._long_timeout(timeout)
@@ -111,7 +111,7 @@ class Chat:
 
 
 class AsyncChatCompletions(_AsyncResource):
-    """Async-вариант ChatCompletions: тот же контракт, `await` и `async for`."""
+    """Async version of ChatCompletions: the same contract, with `await` and `async for`."""
 
     @overload
     async def create(

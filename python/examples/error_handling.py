@@ -1,4 +1,4 @@
-"""Обработка ошибок и безопасный повтор с тем же ключом идемпотентности.
+"""Error handling and a safe retry with the same idempotency key.
 
     export NEXUSAPI_API_KEY=...
     python examples/error_handling.py
@@ -19,8 +19,8 @@ from nexusapi import (
 
 
 def create_video(client: NexusClient, order_id: str) -> Task:
-    # Свой ключ (например, id заказа) — повтор с ним не создаст вторую задачу
-    # и не спишет деньги второй раз, даже если первый ответ потерялся.
+    # Your own key (for example, an order id): a retry with it won't create a second
+    # task or charge you twice, even if the first response was lost.
     key = f"order-{order_id}"
     for attempt in range(5):
         try:
@@ -30,8 +30,8 @@ def create_video(client: NexusClient, order_id: str) -> Task:
         except NetworkError as e:
             print(f"нет ответа, повторяю с тем же ключом {e.idempotency_key}")
         except ConflictError:
-            # 409: первый запрос с этим ключом ещё выполняется на сервере.
-            # Ждём и спрашиваем снова — придёт его же ответ, а не новая задача.
+            # 409: the first request with this key is still running on the server.
+            # Wait and ask again: you get its response, not a new task.
             print("первый запрос ещё выполняется, жду")
         time.sleep(2 ** attempt)
     raise RuntimeError("API недоступен")
@@ -50,7 +50,7 @@ def main() -> None:
         except ValidationError as e:
             print(f"Неверные параметры: {e}")
         except APIStatusError as e:
-            # request_id — для обращения в поддержку
+            # request_id is for contacting support
             print(f"Ошибка API {e.status_code}: {e} (request_id={e.request_id})")
 
 
