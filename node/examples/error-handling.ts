@@ -25,17 +25,17 @@ async function createVideo(orderId: string): Promise<Task> {
   const idempotencyKey = `order-${orderId}`;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      return await client.videos.create({ model: "kling-v4", prompt: "Кот играет на пианино", duration: 5, idempotencyKey });
+      return await client.videos.create({ model: "kling-v4", prompt: "A cat playing the piano", duration: 5, idempotencyKey });
     } catch (e) {
-      if (e instanceof NetworkError) console.log(`нет ответа, повторяю с тем же ключом ${e.idempotencyKey}`);
+      if (e instanceof NetworkError) console.log(`no response, retrying with the same key ${e.idempotencyKey}`);
       // 409: the first request with this key is still running on the server. Wait
       // and ask again: you get its response, not a new task.
-      else if (e instanceof ConflictError) console.log("первый запрос ещё выполняется, жду");
+      else if (e instanceof ConflictError) console.log("the first request is still running, waiting");
       else throw e;
     }
     await sleep(1000 * 2 ** attempt);
   }
-  throw new Error("API недоступен");
+  throw new Error("API unavailable");
 }
 
 try {
@@ -43,9 +43,9 @@ try {
   await task.wait();
   console.log(task.videoUrl);
 } catch (e) {
-  if (e instanceof BillingError) console.log("Недостаточно средств — пополните баланс");
-  else if (e instanceof RateLimitError) console.log("Превышен лимит запросов ключа — подождите");
-  else if (e instanceof ValidationError) console.log(`Неверные параметры: ${e.message}`);
-  else if (e instanceof APIStatusError) console.log(`Ошибка API ${e.status}: ${e.message} (requestId=${e.requestId})`);
+  if (e instanceof BillingError) console.log("Insufficient funds: top up the balance");
+  else if (e instanceof RateLimitError) console.log("The key's rate limit is exceeded: wait and retry");
+  else if (e instanceof ValidationError) console.log(`Invalid parameters: ${e.message}`);
+  else if (e instanceof APIStatusError) console.log(`API error ${e.status}: ${e.message} (requestId=${e.requestId})`);
   else throw e;
 }

@@ -25,16 +25,16 @@ def create_video(client: NexusClient, order_id: str) -> Task:
     for attempt in range(5):
         try:
             return client.videos.create(
-                model="kling-v4", prompt="Кот играет на пианино", duration=5, idempotency_key=key,
+                model="kling-v4", prompt="A cat playing the piano", duration=5, idempotency_key=key,
             )
         except NetworkError as e:
-            print(f"нет ответа, повторяю с тем же ключом {e.idempotency_key}")
+            print(f"no response, retrying with the same key {e.idempotency_key}")
         except ConflictError:
             # 409: the first request with this key is still running on the server.
             # Wait and ask again: you get its response, not a new task.
-            print("первый запрос ещё выполняется, жду")
+            print("the first request is still running, waiting")
         time.sleep(2 ** attempt)
-    raise RuntimeError("API недоступен")
+    raise RuntimeError("API unavailable")
 
 
 def main() -> None:
@@ -44,14 +44,14 @@ def main() -> None:
             task.wait()
             print(task.video_url)
         except BillingError:
-            print("Недостаточно средств — пополните баланс")
+            print("Insufficient funds: top up the balance")
         except RateLimitError:
-            print("Превышен лимит запросов ключа — подождите")
+            print("The key's rate limit is exceeded: wait and retry")
         except ValidationError as e:
-            print(f"Неверные параметры: {e}")
+            print(f"Invalid parameters: {e}")
         except APIStatusError as e:
             # request_id is for contacting support
-            print(f"Ошибка API {e.status_code}: {e} (request_id={e.request_id})")
+            print(f"API error {e.status_code}: {e} (request_id={e.request_id})")
 
 
 if __name__ == "__main__":

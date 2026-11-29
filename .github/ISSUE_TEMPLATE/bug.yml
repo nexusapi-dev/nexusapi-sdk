@@ -1,10 +1,10 @@
-name: Ошибка в SDK
-description: SDK ведёт себя не так, как описано
+name: SDK bug
+description: The SDK does not behave as documented
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Не вставляйте API-ключ и личные данные. Ключ в логах можно заменить на `***`.
+      value: Do not paste your API key or personal data. In logs, replace the key with `***`.
   - type: dropdown
     id: sdk
     attributes:
@@ -15,19 +15,19 @@ body:
   - type: input
     id: version
     attributes:
-      label: Версия SDK и рантайма
+      label: SDK and runtime version
       placeholder: nexusapi-sdk 0.3.1, Python 3.12 / Node 22
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
-      label: Что произошло и что ожидали
+      label: What happened and what you expected
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
-      label: Как воспроизвести
-      description: Минимальный код. Если есть task_id или idempotency_key — укажите.
+      label: How to reproduce
+      description: Minimal code. Include the task_id or idempotency_key if you have one.
       render: text

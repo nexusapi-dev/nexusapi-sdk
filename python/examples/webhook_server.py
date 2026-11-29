@@ -32,9 +32,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             event = webhooks.unwrap(body, dict(self.headers), SECRET)
         except webhooks.WebhookVerificationError as e:
-            print("отклонён:", e)
+            print("rejected:", e)
             return self._reply(400)
-        print("задача", event.get("task_id"), "→", event.get("status"), event.get("result"))
+        print("task", event.get("task_id"), "→", event.get("status"), event.get("result"))
         self._reply(200)
 
 

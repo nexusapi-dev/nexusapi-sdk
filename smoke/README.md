@@ -1,16 +1,16 @@
-# Смоук-тест против живого API
+# Smoke test against the live API
 
-Юнит-тесты SDK работают на подменённых ответах. Этот тест проверяет текущий код
-репозитория против настоящего API — перед выпуском или после изменений на
-сервере.
+The SDK unit tests run against mocked responses. This test checks the
+repository's current code against the real API: before a release or after
+changes on the server.
 
 ```bash
-export NEXUSAPI_API_KEY=...   # ключ из panel.nexusapi.dev; в скрипты он не печатается
+export NEXUSAPI_API_KEY=...   # a key from panel.nexusapi.dev; the scripts never print it
 
-# Python — из корня репозитория
+# Python, from the repository root
 pip install httpx
-python smoke/python_smoke.py          # бесплатно
-python smoke/python_smoke.py --paid   # + платные проверки, около 1 ₽
+python smoke/python_smoke.py          # free
+python smoke/python_smoke.py --paid   # + paid checks, about 1 ₽
 
 # Node
 (cd node && npm ci && npm run build)
@@ -18,13 +18,13 @@ node smoke/node_smoke.mjs
 node smoke/node_smoke.mjs --paid
 ```
 
-| Проверка | Стоимость |
+| Check | Cost |
 |---|---|
-| Каталог моделей, ключ и `/v1/models` | бесплатно |
-| Секрет вебхуков совпадает с вычисленным в SDK | бесплатно |
-| 404 на несуществующую задачу и модель, в ошибке есть `request_id` | бесплатно |
-| Чат `gpt-6-luna`, обычный ответ и стрим (`--paid`) | доли копейки |
-| Картинка `nano-banana` и повтор с тем же ключом даёт ту же задачу (`--paid`) | 0,8 ₽ |
+| Model catalog, the key and `/v1/models` | free |
+| The webhook secret matches the one the SDK derives | free |
+| 404 for an unknown task and model, the error has `request_id` | free |
+| Chat `gpt-6-luna`, a regular response and a stream (`--paid`) | under 0.01 ₽ |
+| Image `nano-banana`, and a retry with the same key returns the same task (`--paid`) | 0.8 ₽ |
 
-Другой адрес API — переменная `NEXUSAPI_BASE_URL`. Код выхода 0 — все
-проверки прошли.
+Set `NEXUSAPI_BASE_URL` to use a different API address. Exit code 0 means all
+checks passed.

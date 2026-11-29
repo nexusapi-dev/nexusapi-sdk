@@ -9,11 +9,11 @@ import { NexusClient } from "nexusapi-sdk";
 const client = new NexusClient(); // key from NEXUSAPI_API_KEY
 
 // Image: generate() waits for the result itself.
-const image = await client.images.generate({ model: "nano-banana", prompt: "Минималистичный логотип кофейни" });
+const image = await client.images.generate({ model: "nano-banana", prompt: "Minimalist coffee shop logo" });
 console.log("image:", image.imageUrl);
 
 // Video: create() returns the task right away; wait for it separately.
-const task = await client.videos.create({ model: "kling-v4", prompt: "Кот играет на пианино", duration: 5 });
+const task = await client.videos.create({ model: "kling-v4", prompt: "A cat playing the piano", duration: 5 });
 console.log("video task:", task.id);
 await task.wait({ timeoutMs: 600_000 });
 console.log("video:", task.videoUrl);
