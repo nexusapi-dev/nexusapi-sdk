@@ -1,17 +1,17 @@
-name: Предложение
-description: Новый метод, параметр или улучшение SDK
+name: Feature request
+description: A new method, parameter or SDK improvement
 labels: [enhancement]
 body:
   - type: dropdown
     id: sdk
     attributes:
       label: SDK
-      options: [Python, Node.js, Оба]
+      options: [Python, Node.js, Both]
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
-      label: Что нужно и зачем
+      label: What you need and why
     validations:
       required: true

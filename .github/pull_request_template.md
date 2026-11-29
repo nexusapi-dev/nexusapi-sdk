@@ -1,7 +1,7 @@
-## Что меняется
+## What changes
 
-## Проверка
+## Checks
 
 - [ ] `cd python && python -m pytest`
 - [ ] `cd node && npm test`
-- [ ] Обновлены README / CHANGELOG, если меняется поведение
+- [ ] README / CHANGELOG updated if the behavior changes

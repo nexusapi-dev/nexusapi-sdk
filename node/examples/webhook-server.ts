@@ -32,11 +32,11 @@ const server = createServer(async (req, res) => {
   // crash the process with an unhandled error.
   try {
     const event = await unwrapWebhook(await readBody(req), req.headers, secret);
-    console.log("задача", event.task_id, "→", event.status, event.result);
+    console.log("task", event.task_id, "→", event.status, event.result);
     res.writeHead(200).end();
   } catch (e) {
-    if (e instanceof WebhookVerificationError) console.log("отклонён:", e.message);
-    else console.error("не удалось принять вебхук:", e);
+    if (e instanceof WebhookVerificationError) console.log("rejected:", e.message);
+    else console.error("failed to accept the webhook:", e);
     if (!res.headersSent && !res.destroyed) res.writeHead(400).end();
   }
 });

@@ -7,7 +7,7 @@ import asyncio
 
 from nexusapi import AsyncNexusClient, NexusError
 
-PROMPTS = ["Лиса в лесу", "Маяк на закате", "Чашка кофе, вид сверху"]
+PROMPTS = ["A fox in the forest", "A lighthouse at sunset", "A cup of coffee, top view"]
 
 
 async def main() -> None:
@@ -18,7 +18,7 @@ async def main() -> None:
         )
         for prompt, result in zip(PROMPTS, results):
             if isinstance(result, NexusError):
-                print(f"{prompt}: ошибка {type(result).__name__}: {result}")
+                print(f"{prompt}: error {type(result).__name__}: {result}")
             elif isinstance(result, BaseException):
                 raise result
             else:
