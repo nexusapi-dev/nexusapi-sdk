@@ -1,6 +1,6 @@
 /**
- * 0.3.1: надёжность — Retry-After, 409 после собственного повтора, таймауты,
- * ожидание задач, нестандартные ответы, проверка входных данных, утечка ключа.
+ * 0.3.1: reliability — Retry-After, 409 after its own retry, timeouts,
+ * waiting for tasks, non-standard responses, input validation, API key leaks.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -41,7 +41,7 @@ const client = (fetchMock, extra = {}) =>
 
 const abortError = () => new DOMException("This operation was aborted", "AbortError");
 
-/** fetch, который честно реагирует на signal (как настоящий). */
+/** A fetch that actually honors the signal (like the real one). */
 function hangingFetch() {
   return (url, init) =>
     new Promise((_, reject) => {
@@ -92,7 +92,7 @@ describe("Retry-After", () => {
 });
 
 // ============================================================
-// 409 после собственного повтора
+// 409 after its own retry
 // ============================================================
 
 describe("409 after the SDK's own retry", () => {
@@ -119,7 +119,7 @@ describe("409 after the SDK's own retry", () => {
 });
 
 // ============================================================
-// Таймауты
+// Timeouts
 // ============================================================
 
 describe("timeouts", () => {
@@ -165,7 +165,7 @@ describe("timeouts", () => {
 });
 
 // ============================================================
-// Ожидание задач
+// Waiting for tasks
 // ============================================================
 
 describe("Task.wait", () => {
@@ -223,7 +223,7 @@ describe("Task.wait", () => {
   });
 
   it("task properties tolerate odd results; audio urls", () => {
-    // Task создаётся через tasks.get, проверяем через мок.
+    // The Task is created via tasks.get; checked with a mock.
     return (async () => {
       const { fetchMock } = mockFetch((_, n) =>
         n === 1
@@ -242,7 +242,7 @@ describe("Task.wait", () => {
 });
 
 // ============================================================
-// Нестандартные ответы
+// Non-standard responses
 // ============================================================
 
 describe("odd responses", () => {
@@ -288,7 +288,7 @@ describe("odd responses", () => {
 });
 
 // ============================================================
-// Входные данные и утечки
+// Input data and leaks
 // ============================================================
 
 describe("input checks and secret hygiene", () => {

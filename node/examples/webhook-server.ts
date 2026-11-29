@@ -1,10 +1,10 @@
 /**
- * Приём вебхуков с проверкой подписи — на node:http, без фреймворков.
+ * Receiving webhooks with signature verification — on node:http, no frameworks.
  *
  *   export NEXUSAPI_WEBHOOK_SECRET=whsec_...   # await client.webhooks.secret()
- *   npx tsx examples/webhook-server.ts         # слушает :8080
+ *   npx tsx examples/webhook-server.ts         # listens on :8080
  *
- * В Express то же самое: express.raw({ type: "application/json" }) и
+ * In Express it is the same: express.raw({ type: "application/json" }) and
  * unwrapWebhook(req.body, req.headers, secret).
  */
 import { createServer, type IncomingMessage } from "node:http";
@@ -13,9 +13,9 @@ import { unwrapWebhook, WebhookVerificationError } from "nexusapi-sdk";
 const secret = process.env.NEXUSAPI_WEBHOOK_SECRET;
 if (!secret) throw new Error("set NEXUSAPI_WEBHOOK_SECRET");
 
-const MAX_BODY_BYTES = 1024 * 1024; // события маленькие; больше — не от NexusAPI
+const MAX_BODY_BYTES = 1024 * 1024; // events are small; anything larger is not from NexusAPI
 
-/** Сырые байты тела: подпись считается по ним, не по распарсенному JSON. */
+/** The raw body bytes: the signature is computed over them, not over the parsed JSON. */
 async function readBody(req: IncomingMessage): Promise<Buffer> {
   const parts: Buffer[] = [];
   let size = 0;
@@ -28,8 +28,8 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
 }
 
 const server = createServer(async (req, res) => {
-  // Весь обработчик в try: оборванное соединение или кривой запрос не должны
-  // ронять процесс необработанной ошибкой.
+  // The whole handler is in try: a dropped connection or a malformed request must not
+  // crash the process with an unhandled error.
   try {
     const event = await unwrapWebhook(await readBody(req), req.headers, secret);
     console.log("задача", event.task_id, "→", event.status, event.result);
@@ -40,5 +40,5 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent && !res.destroyed) res.writeHead(400).end();
   }
 });
-server.requestTimeout = 10_000; // медленный клиент не держит соединение вечно
+server.requestTimeout = 10_000; // a slow client can't hold the connection forever
 server.listen(8080);

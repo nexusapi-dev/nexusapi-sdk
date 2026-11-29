@@ -1,5 +1,5 @@
 /**
- * SSE (text/event-stream) для chat.completions.create({ stream: true }).
+ * SSE (text/event-stream) for chat.completions.create({ stream: true }).
  */
 
 import { NetworkError, NexusError, StreamError } from "./errors.js";
@@ -7,7 +7,7 @@ import type { ChatCompletion } from "./v1.js";
 
 type Json = Record<string, unknown>;
 
-/** Ключи, которые нельзя присваивать объекту из чужих данных (prototype pollution). */
+/** Keys that must not be assigned to an object from untrusted data (prototype pollution). */
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function isObject(value: unknown): value is Json {
@@ -19,13 +19,13 @@ function choiceIndex(value: unknown): number {
 }
 
 /**
- * Склеивает дельту так же, как сервер: строки дописываются (кроме `role`, `id`,
- * `type` — они заменяются), объекты сливаются, массивы дополняются, остальное
- * заменяется. `null` не затирает уже пришедшее значение.
+ * Merges a delta the same way the server does: strings are appended (except `role`, `id`,
+ * `type`, which are replaced), objects are merged, arrays are extended, everything else
+ * is replaced. `null` does not overwrite a value that has already arrived.
  */
 function mergeFragment(target: Json, fragment: Json): void {
   for (const [key, value] of Object.entries(fragment)) {
-    // Явные сравнения, а не UNSAFE_KEYS.has: так защиту видят и анализаторы (CodeQL).
+    // Explicit comparisons, not UNSAFE_KEYS.has: this way analyzers (CodeQL) see the guard too.
     if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     if (value === null || value === undefined) {
       if (!Object.hasOwn(target, key)) target[key] = null;
@@ -47,10 +47,10 @@ function mergeFragment(target: Json, fragment: Json): void {
 }
 
 /**
- * Собирает чанки `chat.completion.chunk` в один ответ `chat.completion` по тем же
- * правилам, что и сервер для обычного ответа: текст, reasoning, refusal, logprobs и
- * вызовы инструментов (их куски склеиваются по `index`), finish_reason и usage.
- * Неизвестные поля не теряются.
+ * Assembles `chat.completion.chunk` chunks into one `chat.completion` response by the same
+ * rules the server uses for a regular response: text, reasoning, refusal, logprobs and
+ * tool calls (their pieces are joined by `index`), finish_reason and usage.
+ * Unknown fields are kept.
  */
 class ChunkAccumulator {
   private readonly result: Json = { object: "chat.completion" };
@@ -134,14 +134,14 @@ class ChunkAccumulator {
 
 const LINE_BREAK = /\r\n|\r|\n/;
 
-/** Разбирает поток текста в payload'ы `data:` событий SSE. */
+/** Parses a text stream into the payloads of SSE `data:` events. */
 export class SSEDecoder {
   private pending = "";
   private data: string[] = [];
 
   feed(chunk: string): string[] {
     let text = this.pending + chunk;
-    // '\r' в конце может оказаться первой половиной '\r\n' — ждём следующий кусок.
+    // A trailing '\r' may be the first half of '\r\n': wait for the next piece.
     const holdCr = text.endsWith("\r");
     if (holdCr) text = text.slice(0, -1);
     const lines = text.split(LINE_BREAK);
@@ -175,7 +175,7 @@ export class SSEDecoder {
       this.data = [];
       return event;
     }
-    if (line.startsWith(":")) return undefined; // комментарий / keep-alive
+    if (line.startsWith(":")) return undefined; // comment / keep-alive
     const colon = line.indexOf(":");
     const name = colon === -1 ? line : line.slice(0, colon);
     let value = colon === -1 ? "" : line.slice(colon + 1);
@@ -203,7 +203,7 @@ function decodeStreamEvent(payload: string): unknown {
 }
 
 /**
- * SSE-стрим чанков. Итерируется один раз через `for await`.
+ * An SSE stream of chunks. Iterated once with `for await`.
  *
  * ```ts
  * const stream = await client.chat.completions.create({ ..., stream: true });
@@ -212,14 +212,14 @@ function decodeStreamEvent(payload: string): unknown {
  * }
  * ```
  *
- * Соединение закрывается, когда стрим дочитан, при `break` из цикла или при
- * `abort()`. Обрыв посреди стрима — NetworkError (без повтора); ошибка,
- * присланная сервером внутри стрима, — StreamError.
+ * The connection closes when the stream is read to the end, on `break` out of the loop, or on
+ * `abort()`. A dropped connection mid-stream is a NetworkError (no retry); an error
+ * sent by the server inside the stream is a StreamError.
  *
- * `text()` и `finalCompletion()` учитывают и чанки, уже прочитанные в цикле, и
- * дочитывают остаток; повторный вызов вернёт тот же результат. После `break` или
- * `abort()` соединение закрыто — они вернут то, что успело прийти
- * (`finish_reason` — null).
+ * `text()` and `finalCompletion()` include chunks already read in the loop and
+ * read the rest; a second call returns the same result. After `break` or
+ * `abort()` the connection is closed, so they return what has arrived so far
+ * (`finish_reason` is null).
  */
 export class Stream<T> implements AsyncIterable<T> {
   readonly response: Response;
@@ -236,20 +236,20 @@ export class Stream<T> implements AsyncIterable<T> {
     this.onClose = onClose;
   }
 
-  /** Дочитывает стрим и возвращает весь текст ответа (первый вариант). */
+  /** Reads the rest of the stream and returns the whole reply text (the first choice). */
   async text(): Promise<string> {
     return (await this.drain()).text();
   }
 
   /**
-   * Дочитывает стрим и собирает обычный ответ `chat.completion`: текст, вызовы
-   * инструментов, finish_reason и usage (если сервер его прислал).
+   * Reads the rest of the stream and assembles a regular `chat.completion` response: text,
+   * tool calls, finish_reason and usage (if the server sent it).
    */
   async finalCompletion(): Promise<ChatCompletion> {
     return (await this.drain()).completion();
   }
 
-  /** Прерывает стрим и закрывает соединение. Итерация завершится без ошибки. */
+  /** Aborts the stream and closes the connection. The iteration ends without an error. */
   abort(): void {
     this.aborted = true;
     this.controller.abort();
@@ -268,7 +268,7 @@ export class Stream<T> implements AsyncIterable<T> {
   private async drain(): Promise<ChunkAccumulator> {
     this.iterator ??= this.iterate();
     while (!(await this.iterator.next()).done) {
-      // чанки уже в аккумуляторе
+      // the chunks are already in the accumulator
     }
     if (this.failure) throw this.failure.error;
     return this.accumulator;
@@ -295,8 +295,8 @@ export class Stream<T> implements AsyncIterable<T> {
         try {
           result = await reader.read();
         } catch (e) {
-          // После заголовков контроллер прерывают только abort() или signal
-          // пользователя: abort() — тихо завершаем, signal — отдаём AbortError.
+          // After the headers, only abort() or the user's signal aborts the controller:
+          // on abort() end quietly, on the signal throw AbortError.
           if (this.controller.signal.aborted) {
             if (this.aborted) return;
             throw e;
@@ -319,8 +319,8 @@ export class Stream<T> implements AsyncIterable<T> {
         yield event as T;
       }
     } finally {
-      // Закрываем соединение в любом случае: дочитали, вышли через break,
-      // получили ошибку или [DONE] пришёл раньше конца тела.
+      // Close the connection in any case: read to the end, exited via break,
+      // got an error, or [DONE] came before the end of the body.
       await reader.cancel().catch(() => undefined);
       this.onClose();
     }

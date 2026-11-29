@@ -1,5 +1,5 @@
 /**
- * OpenAI-совместимые эндпоинты /v1/*: chat.completions (в том числе SSE-стрим),
+ * OpenAI-compatible /v1/* endpoints: chat.completions (including the SSE stream),
  * models, images.generations, videos.
  */
 
@@ -23,7 +23,7 @@ import {
 import { Stream } from "./streaming.js";
 
 // ============================================================
-// Типы: chat
+// Types: chat
 // ============================================================
 
 export interface ChatContentPart {
@@ -45,10 +45,10 @@ export interface ChatMessage {
 export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ChatCompletionCreateParams {
-  /** Например "claude-sonnet-5", "gpt-6-luna". Список — client.v1.models.list(). */
+  /** For example "claude-sonnet-5", "gpt-6-luna". The list: client.v1.models.list(). */
   model: string;
   messages: ChatMessage[];
-  /** true — SSE-стрим, create() вернёт Stream<ChatCompletionChunk>. */
+  /** true — an SSE stream, create() returns Stream<ChatCompletionChunk>. */
   stream?: boolean;
   max_tokens?: number;
   max_completion_tokens?: number;
@@ -62,15 +62,16 @@ export interface ChatCompletionCreateParams {
   tool_choice?: unknown;
   response_format?: unknown;
   /**
-   * Без стрима SDK генерирует ключ сам: повтор после сбоя вернёт тот же ответ
-   * без второго списания. Для стрима ключ уходит, только если передан явно.
+   * Without a stream the SDK generates the key itself: a retry after a failure returns
+   * the same response without a second charge. For a stream the key is sent only if
+   * passed explicitly.
    */
   idempotencyKey?: string;
-  /** Сколько ждать ответа, мс. По умолчанию не меньше 600000. */
+  /** How long to wait for the response, ms. Default: at least 600000. */
   timeoutMs?: number;
-  /** Отмена запроса (для стрима — ещё и stream.abort()). */
+  /** Cancels the request (for a stream, so does stream.abort()). */
   signal?: AbortSignal;
-  /** Любые другие поля OpenAI Chat Completions — передаются как есть. */
+  /** Any other OpenAI Chat Completions fields, passed as is. */
   [extra: string]: unknown;
 }
 
@@ -122,7 +123,7 @@ export interface ChatCompletionChunk {
 }
 
 // ============================================================
-// Типы: models / images / videos
+// Types: models / images / videos
 // ============================================================
 
 export interface OpenAIModel {
@@ -135,17 +136,17 @@ export interface OpenAIModel {
 export interface V1ImageGenerateParams {
   model: string;
   prompt: string;
-  /** "1024x1024", "1280x720"… — сервер переводит в aspect_ratio. */
+  /** "1024x1024", "1280x720"… — the server converts it to aspect_ratio. */
   size?: string;
-  /** Для моделей с выбором качества (например, Seedream Pro). */
+  /** For models with a choice of quality (for example, Seedream Pro). */
   quality?: string;
   seed?: number;
   idempotencyKey?: string;
-  /** Сколько ждать ответа, мс. По умолчанию не меньше 600000. */
+  /** How long to wait for the response, ms. Default: at least 600000. */
   timeoutMs?: number;
-  /** Отмена запроса. */
+  /** Cancels the request. */
   signal?: AbortSignal;
-  /** Native-параметры модели (image_url, negative_prompt, …). */
+  /** Native model parameters (image_url, negative_prompt, …). */
   [extra: string]: unknown;
 }
 
@@ -157,16 +158,16 @@ export interface ImagesResponse {
 export interface V1VideoCreateParams {
   model: string;
   prompt: string;
-  /** Длительность, с. */
+  /** Duration, s. */
   seconds?: number | string;
   /** "1920x1080", "1080x1920"… */
   size?: string;
-  /** URL кадра-референса (у Seedance 2.0 — массив до 9 URL). */
+  /** Reference frame URL (for Seedance 2.0, an array of up to 9 URLs). */
   input_reference?: string | string[];
   seed?: number;
   resolution?: string;
   idempotencyKey?: string;
-  /** Отмена запроса. */
+  /** Cancels the request. */
   signal?: AbortSignal;
   /** image_urls, video_urls, audio_urls, webhook_url, negative_prompt, … */
   [extra: string]: unknown;
@@ -186,7 +187,7 @@ export interface VideoObject {
   seconds?: string | null;
   quality?: string | null;
   error?: { message: string; type?: string; code?: string | null } | null;
-  /** Ссылка на готовое видео (когда status = "completed"). */
+  /** Link to the finished video (when status = "completed"). */
   url?: string | null;
 }
 
@@ -197,7 +198,7 @@ export interface VideoObject {
 export class ChatCompletions {
   constructor(private readonly client: NexusClient) {}
 
-  /** POST /v1/chat/completions. С `stream: true` — Stream<ChatCompletionChunk>. */
+  /** POST /v1/chat/completions. With `stream: true`, a Stream<ChatCompletionChunk>. */
   create(
     params: ChatCompletionCreateParams & { stream: true },
     options?: RequestOptions,
@@ -264,7 +265,7 @@ export class Chat {
 export class V1Models {
   constructor(private readonly client: NexusClient) {}
 
-  /** GET /v1/models — модели, доступные ключу, в формате OpenAI. Нужен ключ. */
+  /** GET /v1/models — the models available to the key, in the OpenAI format. Requires a key. */
   async list(options: RequestOptions = {}): Promise<OpenAIModel[]> {
     const data = await this.client._request<{ data?: OpenAIModel[] } | undefined>(
       "GET",
@@ -279,8 +280,8 @@ export class V1Images {
   constructor(private readonly client: NexusClient) {}
 
   /**
-   * POST /v1/images/generations — синхронно: сервер ждёт готовую картинку
-   * (до 180 с, Seedream Pro до 540 с) и возвращает `{ created, data: [{ url }] }`.
+   * POST /v1/images/generations — synchronous: the server waits for the finished image
+   * (up to 180 s, Seedream Pro up to 540 s) and returns `{ created, data: [{ url }] }`.
    */
   async generate(params: V1ImageGenerateParams, options: RequestOptions = {}): Promise<ImagesResponse> {
     const { idempotencyKey, timeoutMs, signal, ...rest } = params;
@@ -305,7 +306,7 @@ function videoId(video: string | Pick<VideoObject, "id">): string {
 export class V1Videos {
   constructor(private readonly client: NexusClient) {}
 
-  /** POST /v1/videos — создаёт видео (Sora-style), сразу возвращает объект со status "queued". */
+  /** POST /v1/videos — creates a video (Sora-style), returns an object with status "queued" at once. */
   async create(params: V1VideoCreateParams, options: RequestOptions = {}): Promise<VideoObject> {
     const { idempotencyKey, signal, timeoutMs, ...rest } = params as V1VideoCreateParams & { timeoutMs?: number };
     const explicitTimeout = options.timeoutMs ?? timeoutMs;
@@ -319,7 +320,7 @@ export class V1Videos {
     });
   }
 
-  /** GET /v1/videos/{id}. У готового видео ссылка в поле `url`. */
+  /** GET /v1/videos/{id}. A finished video has its link in the `url` field. */
   async retrieve(video: string | Pick<VideoObject, "id">, options: RequestOptions = {}): Promise<VideoObject> {
     return this.client._request<VideoObject>(
       "GET",
@@ -329,13 +330,13 @@ export class V1Videos {
   }
 
   /**
-   * Опрашивает видео до completed. Принимает id или объект из create().
-   * Временные ошибки опроса (сеть, 429, 5xx) пережидает до дедлайна.
+   * Polls the video until completed. Accepts an id or the object from create().
+   * Transient polling errors (network, 429, 5xx) are waited out until the deadline.
    *
-   * `wait(video, timeoutMs?, pollIntervalMs?)` или `wait(video, { timeoutMs, pollIntervalMs, signal })`.
+   * `wait(video, timeoutMs?, pollIntervalMs?)` or `wait(video, { timeoutMs, pollIntervalMs, signal })`.
    *
-   * @throws TaskTimeoutError если не дождались — видео продолжает генерироваться
-   * @throws TaskFailedError если status = "failed" (деньги возвращаются на ключ)
+   * @throws TaskTimeoutError if the wait timed out — the video keeps generating
+   * @throws TaskFailedError if status = "failed" (the money is refunded to the key)
    */
   async wait(
     video: string | Pick<VideoObject, "id">,
@@ -387,7 +388,7 @@ export class V1Videos {
   }
 }
 
-/** OpenAI-совместимые эндпоинты /v1/*. `v1.chat` — тот же объект, что `client.chat`. */
+/** OpenAI-compatible /v1/* endpoints. `v1.chat` is the same object as `client.chat`. */
 export class V1 {
   readonly chat: Chat;
   readonly models: V1Models;

@@ -1,6 +1,6 @@
 /**
- * 0.4.0: конфигурация (env, withOptions, defaultHeaders, опции вызова),
- * иерархия ошибок и requestId, подпись вебхуков.
+ * 0.4.0: configuration (env, withOptions, defaultHeaders, per-call options),
+ * the error hierarchy and requestId, webhook signatures.
  */
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -41,7 +41,7 @@ const client = (fetchMock, extra = {}) =>
 const TASK = { task_id: "t", status: "pending" };
 
 // ============================================================
-// Конфигурация
+// Configuration
 // ============================================================
 
 describe("configuration", () => {
@@ -76,7 +76,7 @@ describe("configuration", () => {
     const { fetchMock, calls } = mockFetch((_, n) => (n === 1 ? json(503, { detail: "busy" }) : json(200, TASK)));
     const base = client(fetchMock, { maxRetries: 2, defaultHeaders: { "X-Team": "media" } });
     const quick = base.withOptions({ maxRetries: 0, defaultHeaders: { "X-Trace": "1" } });
-    await assert.rejects(quick.tasks.get("t"), InternalServerError); // без повтора
+    await assert.rejects(quick.tasks.get("t"), InternalServerError); // no retry
     assert.equal(calls.length, 1);
     assert.equal(calls[0].headers["X-Team"], "media");
     assert.equal(calls[0].headers["X-Trace"], "1");
@@ -103,7 +103,7 @@ describe("configuration", () => {
 });
 
 // ============================================================
-// Ошибки
+// Errors
 // ============================================================
 
 describe("error hierarchy", () => {
@@ -133,7 +133,7 @@ describe("error hierarchy", () => {
 });
 
 // ============================================================
-// Вебхуки
+// Webhooks
 // ============================================================
 
 const referenceSecret = (apiKey) =>
@@ -204,7 +204,7 @@ describe("webhooks", () => {
 });
 
 // ============================================================
-// Исправления по ревью 0.4.0
+// Fixes from the 0.4.0 review
 // ============================================================
 
 describe("review fixes", () => {
@@ -219,7 +219,7 @@ describe("review fixes", () => {
     assert.equal(headers.Authorization, "Bearer k-123");
     assert.equal(headers["Idempotency-Key"], "order-12345");
     const ua = Object.entries(headers).filter(([k]) => k.toLowerCase() === "user-agent");
-    assert.deepEqual(ua.map(([, v]) => v), ["custom/1"]); // свой User-Agent можно, но один
+    assert.deepEqual(ua.map(([, v]) => v), ["custom/1"]); // a custom User-Agent is allowed, but only one
   });
 
   it("invalid header values fail fast, without retries", async () => {
@@ -289,7 +289,7 @@ describe("review fixes", () => {
 });
 
 // ============================================================
-// 0.5.0: помощники стрима
+// 0.5.0: stream helpers
 // ============================================================
 
 describe("stream helpers", () => {

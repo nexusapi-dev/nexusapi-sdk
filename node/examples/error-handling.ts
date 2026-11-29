@@ -1,5 +1,5 @@
 /**
- * Обработка ошибок и безопасный повтор с тем же ключом идемпотентности.
+ * Error handling and a safe retry with the same idempotency key.
  *
  *   export NEXUSAPI_API_KEY=...
  *   npx tsx examples/error-handling.ts
@@ -20,16 +20,16 @@ import {
 const client = new NexusClient();
 
 async function createVideo(orderId: string): Promise<Task> {
-  // Свой ключ (например, id заказа) — повтор с ним не создаст вторую задачу
-  // и не спишет деньги второй раз, даже если первый ответ потерялся.
+  // Your own key (for example, an order id): a retry with it won't create a second
+  // task or charge you twice, even if the first response was lost.
   const idempotencyKey = `order-${orderId}`;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       return await client.videos.create({ model: "kling-v4", prompt: "Кот играет на пианино", duration: 5, idempotencyKey });
     } catch (e) {
       if (e instanceof NetworkError) console.log(`нет ответа, повторяю с тем же ключом ${e.idempotencyKey}`);
-      // 409: первый запрос с этим ключом ещё выполняется на сервере. Ждём и
-      // спрашиваем снова — придёт его же ответ, а не новая задача.
+      // 409: the first request with this key is still running on the server. Wait
+      // and ask again: you get its response, not a new task.
       else if (e instanceof ConflictError) console.log("первый запрос ещё выполняется, жду");
       else throw e;
     }

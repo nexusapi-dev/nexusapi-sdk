@@ -1,18 +1,18 @@
 /**
- * Картинка и видео через нативный API.
+ * An image and a video via the native API.
  *
  *   export NEXUSAPI_API_KEY=...
  *   npx tsx examples/quickstart.ts
  */
 import { NexusClient } from "nexusapi-sdk";
 
-const client = new NexusClient(); // ключ из NEXUSAPI_API_KEY
+const client = new NexusClient(); // key from NEXUSAPI_API_KEY
 
-// Картинка: generate() сам дожидается результата.
+// Image: generate() waits for the result itself.
 const image = await client.images.generate({ model: "nano-banana", prompt: "Минималистичный логотип кофейни" });
 console.log("image:", image.imageUrl);
 
-// Видео: create() сразу возвращает задачу, ждём отдельно.
+// Video: create() returns the task right away; wait for it separately.
 const task = await client.videos.create({ model: "kling-v4", prompt: "Кот играет на пианино", duration: 5 });
 console.log("video task:", task.id);
 await task.wait({ timeoutMs: 600_000 });

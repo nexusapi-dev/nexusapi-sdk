@@ -1,17 +1,17 @@
 /**
- * Проверка подписи вебхуков NexusAPI (WebCrypto: Node 20+, Deno, Bun, edge).
+ * NexusAPI webhook signature verification (WebCrypto: Node 20+, Deno, Bun, edge).
  *
- * Каждый вебхук приходит с заголовками:
+ * Every webhook comes with the headers:
  *
  * ```
  * X-Nexus-Timestamp: 1764288000
- * X-Nexus-Signature: v1=<hex HMAC-SHA256(secret, "{timestamp}.{сырое тело}")>
+ * X-Nexus-Signature: v1=<hex HMAC-SHA256(secret, "{timestamp}.{raw body}")>
  * ```
  *
- * Секрет — `whsec_…`: его отдаёт `client.webhooks.secret()` (GET /webhooks/secret),
- * и он же вычисляется из API-ключа, которым создана задача. По секрету нельзя
- * восстановить ключ, поэтому сервису, который только принимает вебхуки,
- * достаточно секрета.
+ * The secret is `whsec_…`: `client.webhooks.secret()` (GET /webhooks/secret) returns it,
+ * and it is also derived from the API key the task was created with. The key cannot be
+ * recovered from the secret, so a service that only receives webhooks needs just
+ * the secret.
  *
  * ```ts
  * import { unwrapWebhook, WebhookVerificationError } from "nexusapi-sdk";
@@ -33,14 +33,14 @@ import { NexusError, WebhookVerificationError } from "./errors.js";
 
 export const SIGNATURE_HEADER = "X-Nexus-Signature";
 export const TIMESTAMP_HEADER = "X-Nexus-Timestamp";
-/** Допустимое расхождение часов отправителя и получателя, с. */
+/** Allowed clock skew between the sender and the receiver, s. */
 export const DEFAULT_WEBHOOK_TOLERANCE_SECONDS = 300;
 
 const SIGNATURE_VERSION = "v1";
 const SECRET_PREFIX = "whsec_";
 const DERIVATION_LABEL = "nexus-webhook-signing-v1";
 
-/** Тело вебхука о завершении задачи. */
+/** The body of a task completion webhook. */
 export interface WebhookEvent {
   task_id: string;
   status: "completed" | "failed";
@@ -49,25 +49,25 @@ export interface WebhookEvent {
   [k: string]: unknown;
 }
 
-/** Сырое тело запроса: строка или байты — ровно то, что пришло. */
+/** The raw request body: a string or bytes, exactly as received. */
 export type WebhookPayload = string | Uint8Array | ArrayBuffer;
 
-/** Заголовки: Headers (fetch), объект Node/Express (`req.headers`) или Map. */
+/** Headers: Headers (fetch), a Node/Express object (`req.headers`) or a Map. */
 export type WebhookHeaders =
   | Headers
   | Map<string, string>
   | Record<string, string | string[] | undefined>;
 
 export interface VerifyWebhookOptions {
-  /** На сколько секунд timestamp может отличаться от текущего времени. 0 — не проверять. */
+  /** How many seconds the timestamp may differ from the current time. 0 disables the check. */
   toleranceSeconds?: number;
-  /** Текущее время, с (для тестов). */
+  /** Current time, s (for tests). */
   nowSeconds?: number;
 }
 
 const encoder = new TextEncoder();
 
-/** Нужная часть WebCrypto (без зависимости от DOM-типов в .d.ts). */
+/** The part of WebCrypto we need (without depending on DOM types in the .d.ts). */
 interface SubtleLike {
   importKey(
     format: "raw",
@@ -99,7 +99,7 @@ async function hmacSha256Hex(key: string, message: Uint8Array): Promise<string> 
   return hex;
 }
 
-/** Сравнение строк за время, не зависящее от совпавшего префикса. */
+/** Compares strings in time that does not depend on the matching prefix. */
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -129,25 +129,25 @@ function payloadBytes(payload: WebhookPayload): Uint8Array {
   if (typeof payload === "string") return encoder.encode(payload);
   if (payload instanceof Uint8Array) return payload;
   if (payload instanceof ArrayBuffer) return new Uint8Array(payload);
-  // Частая ошибка — передать уже разобранный JSON (req.body после express.json()).
+  // A common mistake is passing already parsed JSON (req.body after express.json()).
   throw new TypeError(
     "Webhook payload must be the raw request body (string, Uint8Array/Buffer or ArrayBuffer), not parsed JSON",
   );
 }
 
-/** Секрет подписи вебхуков для задач этого API-ключа (без запроса к API). */
+/** The webhook signing secret for this API key's tasks (without a request to the API). */
 export async function webhookSecretFromApiKey(apiKey: string): Promise<string> {
   if (!apiKey) throw new TypeError("apiKey is required");
   return SECRET_PREFIX + (await hmacSha256Hex(apiKey, encoder.encode(DERIVATION_LABEL)));
 }
 
 /**
- * Проверяет подпись вебхука. При ошибке бросает WebhookVerificationError.
+ * Verifies a webhook signature. Throws WebhookVerificationError on failure.
  *
- * @param payload сырое тело запроса — без повторной сериализации JSON
- *   (в Express: `express.raw({ type: "application/json" })`).
- * @param headers заголовки запроса (регистр не важен).
- * @param secret секрет `whsec_…`.
+ * @param payload the raw request body, without re-serializing the JSON
+ *   (in Express: `express.raw({ type: "application/json" })`).
+ * @param headers the request headers (case-insensitive).
+ * @param secret the `whsec_…` secret.
  */
 export async function verifyWebhookSignature(
   payload: WebhookPayload,
@@ -192,8 +192,8 @@ export async function verifyWebhookSignature(
 }
 
 /**
- * Проверяет подпись и возвращает событие (`task_id`, `status`, `result`, `error`).
- * @throws WebhookVerificationError подпись не прошла проверку или тело не JSON-объект
+ * Verifies the signature and returns the event (`task_id`, `status`, `result`, `error`).
+ * @throws WebhookVerificationError if verification fails or the body is not a JSON object
  */
 export async function unwrapWebhook(
   payload: WebhookPayload,

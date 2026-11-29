@@ -1,12 +1,12 @@
 /**
- * Внутренние константы и helpers, общие для нативных и /v1-ресурсов.
- * Не экспортируются из пакета.
+ * Internal constants and helpers shared by the native and /v1 resources.
+ * Not exported from the package.
  */
 
 import type { RequestOptions, TransportOptions } from "./client.js";
 import { NetworkError, NexusError } from "./errors.js";
 
-/** RequestOptions (публичные) → опции транспорта. Явный timeoutMs — общий лимит вызова. */
+/** RequestOptions (public) → transport options. An explicit timeoutMs is the total limit for the call. */
 export function requestTransport(options: RequestOptions): TransportOptions {
   return {
     signal: options.signal,
@@ -18,8 +18,8 @@ export function requestTransport(options: RequestOptions): TransportOptions {
 }
 
 /**
- * @internal Монотонные часы для дедлайнов и окна повторов: перевод системного
- * времени их не сдвигает. Объект, а не функция, — чтобы тесты могли подменить.
+ * @internal Monotonic clock for deadlines and the retry window: changing the system
+ * time does not shift it. An object rather than a function, so tests can replace it.
  */
 export const clock = { now: (): number => performance.now() };
 
@@ -27,7 +27,7 @@ export function deadlineFrom(timeoutMs: number | undefined): number | undefined 
   return timeoutMs === undefined ? undefined : clock.now() + timeoutMs;
 }
 
-/** Ставит заголовок без учёта регистра: `authorization` и `Authorization` — один заголовок. */
+/** Sets a header case-insensitively: `authorization` and `Authorization` are the same header. */
 export function setHeader(headers: Record<string, string>, name: string, value: string): void {
   const lower = name.toLowerCase();
   for (const key of Object.keys(headers)) {
@@ -46,66 +46,66 @@ export function getHeader(headers: Record<string, string> | undefined, name: str
 }
 
 /**
- * Ключ идемпотентности вызова: `idempotencyKey` из параметров, иначе
- * Idempotency-Key из заголовков вызова (регистр не важен), иначе новый.
+ * The call's idempotency key: `idempotencyKey` from the params, otherwise
+ * Idempotency-Key from the call's headers (case-insensitive), otherwise a new one.
  */
 export function resolveIdempotencyKey(paramKey: string | undefined, headers: Record<string, string> | undefined): string {
   return generateIdempotencyKey(paramKey ?? getHeader(headers, "Idempotency-Key"));
 }
 
-/** Ошибка опроса, которую стоит переждать, а не прерывать ожидание задачи. */
+/** A polling error worth waiting out rather than aborting the wait for the task. */
 export function isTransientError(e: unknown): boolean {
   if (e instanceof NetworkError) return true;
   return e instanceof NexusError && e.status !== undefined && (e.status === 429 || e.status >= 500);
 }
 
-// Статусы которые retry'им. 429 — даём rate-limit отпустить, 5xx — серверная
-// нестабильность которая может пройти сама.
+// Statuses we retry. 429: let the rate limit release; 5xx: server
+// instability that may go away by itself.
 export const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 500, 502, 503, 504]);
 
-// Генерации (/generate, /v1/images, /v1/videos) сервер привязывает к
-// Idempotency-Key: повтор после 5xx или обрыва возвращает ту же задачу, а у
-// /v1/images 504 повтор продолжает ждать её — их повторяем как обычно.
+// The server binds generations (/generate, /v1/images, /v1/videos) to the
+// Idempotency-Key: a retry after a 5xx or a dropped connection returns the same task, and
+// after a 504 from /v1/images the retry keeps waiting for it, so we retry them as usual.
 //
-// Чат к задаче не привязан: сервер хранит только успешный ответ, а 500 мог
-// прийти после вызова модели — его не повторяем. 502/504 приходят от прокси,
-// пока сервер ещё работает: повтор с тем же ключом получит 409 (SDK подождёт)
-// или сохранённый ответ.
+// Chat is not bound to a task: the server stores only a successful response, and a 500 may
+// come after the model was called, so we do not retry it. 502/504 come from the proxy
+// while the server is still working: a retry with the same key gets 409 (the SDK waits)
+// or the saved response.
 export const CHAT_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 504]);
-// 503 у чата сервер отдаёт и после неудачного вызова поставщика модели (в т.ч.
-// по таймауту): ответ не сохраняется, и повтор снова платно отправил бы запрос
-// поставщику. Поэтому 503 у чата не повторяем.
+// For chat, the server also returns 503 after a failed call to the model provider (including
+// on a timeout): the response is not saved, and a retry would send the paid request to the
+// provider again. So we do not retry 503 for chat.
 
-// Замок Idempotency-Key на сервере живёт 900 с: после этого повтор чата мог бы
-// запустить модель второй раз, пока первый запрос ещё идёт. Повторы и ожидание
-// 409 для чата — только в первые 840 с вызова (с запасом до конца замка).
+// The Idempotency-Key lock on the server lives 900 s: after that a chat retry could run
+// the model a second time while the first request is still going. Chat retries and waits
+// on 409 happen only within the first 840 s of the call (a margin before the lock ends).
 export const CHAT_RETRY_WINDOW_MS = 840_000;
 
-// У /v1/images 500 означает, что задача завершилась ошибкой: повтор с тем же
-// ключом вернёт ту же упавшую задачу. Остальные 5xx повторяем.
+// For /v1/images, 500 means the task failed: a retry with the same key returns
+// the same failed task. Other 5xx are retried.
 export const IMAGES_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504]);
 
-// SSE-стрим сервер не сохраняет вовсе: повторяем только ответы, пришедшие до
-// начала генерации.
+// The server does not save the SSE stream at all: we retry only responses that came
+// before the generation started.
 export const SAFE_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 503]);
 
-// Чат и /v1/images/generations сервер держит долго: картинки до 180 с
-// (Seedream Pro до 540 с), ответ LLM — минуты. Ждём не меньше 600 с.
-// Учтите: встроенный fetch Node (undici) сам ждёт заголовки ответа не дольше
-// 300 с; дольше — только со своим fetch (undici Agent с headersTimeout: 0).
+// The server holds chat and /v1/images/generations requests for a long time: images up to
+// 180 s (Seedream Pro up to 540 s), an LLM response takes minutes. Wait at least 600 s.
+// Note: Node's built-in fetch (undici) itself waits for response headers no longer than
+// 300 s; longer only with a custom fetch (undici Agent with headersTimeout: 0).
 export const DEFAULT_LONG_TIMEOUT_MS = 600_000;
 
-// POST /generate у части моделей до ответа проверяет входные файлы (до 90 с).
+// For some models POST /generate checks the input files before responding (up to 90 s).
 export const DEFAULT_GENERATE_TIMEOUT_MS = 120_000;
 
-// Больше Retry-After не ждём: вместо часового сна — backoff.
+// A longer Retry-After is not honored: backoff instead of an hour-long sleep.
 export const MAX_RETRY_AFTER_MS = 60_000;
 
-// Сколько ждать, пока сервер закончит первый запрос, если повтор самого SDK
-// получил 409 «ещё выполняется».
+// How long to wait for the server to finish the first request if the SDK's own retry
+// got 409 "still running".
 export const CONFLICT_WAIT_BUDGET_MS = 120_000;
 
-// Максимум для setTimeout: больше Node превращает в 1 мс.
+// Maximum for setTimeout: Node turns anything larger into 1 ms.
 export const MAX_TIMER_MS = 2_147_483_647;
 
 export function generateIdempotencyKey(userKey?: string): string {
@@ -113,25 +113,25 @@ export function generateIdempotencyKey(userKey?: string): string {
     validateIdempotencyKey(userKey);
     return userKey;
   }
-  // Префикс sdk- помогает отличить в логах автогенерацию от user-provided.
+  // The sdk- prefix helps tell auto-generated keys from user-provided ones in logs.
   return `sdk-${randomUUID()}`;
 }
 
-/** Сервер принимает ключи 8–256 символов; проверяем до отправки. */
+/** The server accepts keys of 8–256 characters; check before sending. */
 export function validateIdempotencyKey(key: string): void {
   if (key.length < 8 || key.length > 256) {
     throw new RangeError("idempotencyKey must be 8-256 characters long");
   }
-  // Значение HTTP-заголовка: только печатные ASCII, иначе fetch бросит TypeError.
+  // An HTTP header value: printable ASCII only, otherwise fetch throws TypeError.
   if (!/^[\x20-\x7e]+$/.test(key)) {
     throw new RangeError("idempotencyKey must contain printable ASCII characters only");
   }
 }
 
 /**
- * UUID v4 без статического импорта node:crypto, чтобы пакет собирался и под
- * браузер/edge. В Node 18 без флага глобального crypto нет — тогда ключ из
- * Math.random: он не секретный, важна только уникальность.
+ * UUID v4 without a static import of node:crypto, so the package also builds for
+ * the browser/edge. Node 18 without a flag has no global crypto, so then the key comes
+ * from Math.random: it is not secret, only uniqueness matters.
  */
 function randomUUID(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -144,15 +144,15 @@ function randomUUID(): string {
 }
 
 export function backoffDelayMs(attempt: number): number {
-  // 0 → 500-625, 1 → 1000-1250, 2 → 2000-2500, 3+ → 4000-5000 (jitter до +25%).
+  // 0 → 500-625, 1 → 1000-1250, 2 → 2000-2500, 3+ → 4000-5000 (jitter up to +25%).
   const base = Math.min(4000, 500 * 2 ** attempt);
   return Math.round(base * (1 + Math.random() * 0.25));
 }
 
 /**
- * Retry-After в мс: `retry-after-ms`, `retry-after` (секунды или HTTP-дата).
- * undefined, если заголовка нет или значение негодное (отрицательное, не число,
- * больше MAX_RETRY_AFTER_MS).
+ * Retry-After in ms: `retry-after-ms`, `retry-after` (seconds or an HTTP date).
+ * undefined if the header is missing or the value is unusable (negative, not a number,
+ * greater than MAX_RETRY_AFTER_MS).
  */
 export function parseRetryAfterMs(headers: Headers): number | undefined {
   let ms: number | undefined;
@@ -175,7 +175,7 @@ export function parseRetryAfterMs(headers: Headers): number | undefined {
   return ms;
 }
 
-/** Пауза, которую можно прервать signal'ом (тогда — reject с signal.reason). */
+/** A pause that a signal can interrupt (it then rejects with signal.reason). */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -198,7 +198,7 @@ export function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("This operation was aborted", "AbortError");
 }
 
-/** Копия объекта без undefined/null значений. */
+/** A copy of the object without undefined/null values. */
 export function compact(obj: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
@@ -212,8 +212,8 @@ export function truncate(text: string, limit = 500): string {
   return t.length <= limit ? t : `${t.slice(0, limit)}…`;
 }
 
-// Коды ошибок, при которых запрос точно не ушёл на сервер (не подключились).
-// Только их повторяем для SSE-стрима: стрим нельзя переотправить с середины.
+// Error codes for which the request definitely did not reach the server (no connection).
+// Only these are retried for the SSE stream: a stream cannot be resent from the middle.
 const NOT_SENT_CODES = new Set([
   "ECONNREFUSED",
   "ENOTFOUND",
@@ -223,7 +223,7 @@ const NOT_SENT_CODES = new Set([
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
 
-// Таймауты undici: заголовки/тело/подключение не дождались.
+// undici timeouts: the headers/body/connection did not arrive in time.
 const TIMEOUT_CODES = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_CONNECT_TIMEOUT"]);
 
 export function isTimeoutError(e: unknown): boolean {
@@ -242,7 +242,7 @@ export function isNotSentError(e: unknown): boolean {
   for (let depth = 0; cur && depth < 4; depth += 1) {
     const code = (cur as { code?: unknown }).code;
     if (typeof code === "string" && NOT_SENT_CODES.has(code)) return true;
-    // undici при двух адресах (IPv4/IPv6) складывает ошибки в AggregateError.
+    // With two addresses (IPv4/IPv6), undici collects the errors in an AggregateError.
     const errs = (cur as { errors?: unknown }).errors;
     if (Array.isArray(errs) && errs.length > 0 && errs.every((x) => isNotSentError(x))) return true;
     cur = (cur as { cause?: unknown }).cause;
