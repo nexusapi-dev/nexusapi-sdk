@@ -99,7 +99,7 @@ jobs:
       - name: Publish to npm
         run: npm publish ./nexusapi-sdk-*.tgz --provenance --access public
 
-  # GitHub Release с заметками из CHANGELOG.md и файлами пакета.
+  # GitHub Release with notes from CHANGELOG.md and the package files.
   github-release:
     needs: publish
     runs-on: ubuntu-24.04
@@ -121,7 +121,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#node-sdk-v}"
           awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {f=1; next} f && /^## / {exit} f {print}' CHANGELOG.md > notes.md
           test -s notes.md || echo "See CHANGELOG.md" > notes.md
-          # Повторный запуск job не падает: релиз уже есть — обновляем заметки и файлы.
+          # Re-running the job does not fail: if the release exists, update its notes and files.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
             gh release upload "$GITHUB_REF_NAME" release-files/* --clobber
