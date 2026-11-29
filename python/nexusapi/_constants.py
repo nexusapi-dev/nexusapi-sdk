@@ -1,4 +1,4 @@
-"""Настройки по умолчанию, коды повторов, версия и User-Agent."""
+"""Defaults, retry status codes, version and User-Agent."""
 from __future__ import annotations
 
 import logging
@@ -8,75 +8,77 @@ from importlib.metadata import PackageNotFoundError, version
 import httpx
 
 DEFAULT_BASE_URL = "https://nexusapi.dev"
-#: Переменные окружения, из которых клиент берёт ключ и адрес API.
+#: Environment variables the client reads the API key and API address from.
 ENV_API_KEY = "NEXUSAPI_API_KEY"
 ENV_BASE_URL = "NEXUSAPI_BASE_URL"
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_MAX_RETRIES = 2
 
-# Default poll intervals for Task.wait — короче для image-моделей (~5-15s),
-# длиннее для video (минуты).
+# Default poll intervals for Task.wait: shorter for image models (~5-15s),
+# longer for video (minutes).
 DEFAULT_VIDEO_POLL_INTERVAL = 3.0
 DEFAULT_IMAGE_POLL_INTERVAL = 1.5
 DEFAULT_VIDEO_WAIT_TIMEOUT = 600.0  # 10 min
-# Картинки обычно готовы за 10-60 с, но Seedream Pro идёт до 540 с.
+# Images are usually ready in 10-60 s, but Seedream Pro takes up to 540 s.
 DEFAULT_IMAGE_WAIT_TIMEOUT = 600.0  # 10 min
 
-# Синхронные /v1-запросы (чат, /v1/images/generations) сервер держит долго:
-# картинки до 180 с (Seedream Pro до 540 с), ответ LLM — минуты. Таймаут
-# чтения для них — не меньше 600 с (лимит прокси API), подключение — по
-# обычному таймауту клиента.
+# The server holds synchronous /v1 requests (chat, /v1/images/generations) for a
+# long time: images up to 180 s (Seedream Pro up to 540 s), an LLM reply takes
+# minutes. Their read timeout is at least 600 s (the API proxy limit); connecting
+# uses the client's regular timeout.
 DEFAULT_LONG_REQUEST_TIMEOUT = 600.0
 
-# POST /generate у части моделей до ответа проверяет входные файлы (до 90 с).
+# For some models POST /generate checks the input files before responding (up to 90 s).
 DEFAULT_GENERATE_TIMEOUT = 120.0
 
-# Больше Retry-After не ждём: вместо часового сна — backoff.
+# Don't wait longer than this for Retry-After: backoff instead of sleeping for an hour.
 _MAX_RETRY_AFTER = 60.0
-# Сколько ждать, пока сервер закончит первый запрос, если повтор самого SDK
-# получил 409 «ещё выполняется».
+# How long to wait for the server to finish the first request if the SDK's own
+# retry got a 409 "still running".
 _CONFLICT_WAIT_BUDGET = 120.0
 _MAX_ERROR_MESSAGE = 500
 
 logger = logging.getLogger("nexusapi")
 
-# Статусы которые retry'им. 429 — rate limit (даём время отпустить),
-# 5xx — серверная нестабильность которая может пройти сама.
+# Statuses we retry. 429 is the rate limit (give it time to clear),
+# 5xx is server instability that may go away on its own.
 _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 
-# Генерации (/generate, /v1/images, /v1/videos) сервер привязывает к
-# Idempotency-Key: повтор после 5xx или обрыва возвращает ту же задачу, а у
-# /v1/images 504 повтор продолжает ждать её. Поэтому их повторяем как обычно.
+# The server binds generations (/generate, /v1/images, /v1/videos) to the
+# idempotency key: a retry after a 5xx or a dropped connection returns the same
+# task, and after a 504 from /v1/images the retry keeps waiting for it. So we
+# retry them as usual.
 #
-# Чат к задаче не привязан: сервер хранит только успешный ответ, а 500 мог
-# прийти после вызова модели — его не повторяем. 502/504 приходят от прокси,
-# пока сервер ещё работает: повтор с тем же ключом получит 409 (SDK подождёт)
-# или сохранённый ответ.
+# Chat is not bound to a task: the server stores only a successful response, and
+# a 500 may come after the model was called, so we don't retry it. 502/504 come
+# from the proxy while the server is still working: a retry with the same key
+# gets a 409 (the SDK waits) or the stored response.
 _CHAT_RETRY_STATUSES = frozenset({429, 502, 504})
-# 503 у чата сервер отдаёт и после неудачного вызова поставщика модели (в т.ч.
-# по таймауту): ответ не сохраняется, и повтор снова платно отправил бы запрос
-# поставщику. Поэтому 503 у чата не повторяем.
+# For chat the server also returns 503 after a failed call to the model provider
+# (including a timeout): the response is not stored, and a retry would send the
+# request to the provider again, at a charge. So we don't retry a chat 503.
 #
-# Замок Idempotency-Key на сервере живёт 900 с: после этого повтор чата мог бы
-# запустить модель второй раз, пока первый запрос ещё идёт. Повторы и ожидание
-# 409 для чата — только в первые 840 с вызова (с запасом до конца замка).
+# The idempotency key lock on the server lives 900 s: after that a chat retry
+# could run the model a second time while the first request is still going.
+# Retries and waiting on a 409 for chat happen only in the first 840 s of the
+# call (leaving a margin before the lock expires).
 _CHAT_RETRY_WINDOW = 840.0
 
-# У /v1/images 500 означает, что задача завершилась ошибкой: повтор с тем же
-# ключом вернёт ту же упавшую задачу. Остальные 5xx повторяем.
+# For /v1/images a 500 means the task finished with an error: a retry with the
+# same key returns the same failed task. Other 5xx are retried.
 _IMAGES_RETRY_STATUSES = frozenset({429, 502, 503, 504})
 
-# SSE-стрим сервер не сохраняет вовсе: повторяем только ответы, пришедшие до
-# начала генерации.
+# The server does not store an SSE stream at all: we retry only responses that
+# arrived before generation started.
 _SAFE_RETRY_STATUSES = frozenset({429, 503})
 
-# Ошибки, при которых запрос гарантированно не ушёл на сервер. Только их
-# повторяем для SSE-стрима: стрим нельзя переотправить с середины.
+# Errors where the request is guaranteed not to have reached the server. Only
+# these are retried for an SSE stream: a stream cannot be resent from the middle.
 _NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 def _get_version() -> str:
-    """Версия пакета из installed metadata. Используется в User-Agent."""
+    """Package version from the installed metadata. Used in the User-Agent."""
     try:
         return version("nexusapi-sdk")
     except PackageNotFoundError:
@@ -88,7 +90,7 @@ _USER_AGENT = f"nexusapi-python/{VERSION} python/{platform.python_version()}"
 
 
 class NotGiven:
-    """Значение «не передано» для with_options() (в отличие от None)."""
+    """The "not given" value for with_options() (as opposed to None)."""
 
     def __bool__(self) -> bool:
         return False

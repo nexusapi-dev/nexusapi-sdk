@@ -1,4 +1,4 @@
-"""`client.v1`: OpenAI-совместимые /v1/models, /v1/images/generations и /v1/videos."""
+"""`client.v1`: OpenAI-compatible /v1/models, /v1/images/generations and /v1/videos."""
 from __future__ import annotations
 
 import asyncio
@@ -68,8 +68,8 @@ _VIDEO_DONE_STATUSES = ("completed", "failed")
 
 class V1Models(_Resource):
     def list(self) -> list[OpenAIModel]:
-        """GET /v1/models — модели, доступные ключу, в формате OpenAI
-        (`{"id", "object": "model", "created", "owned_by"}`). Нужен ключ."""
+        """GET /v1/models: the models available to the key, in the OpenAI format
+        (`{"id", "object": "model", "created", "owned_by"}`). Requires a key."""
         data = self._client._request("GET", "/v1/models")
         return list((data or {}).get("data") or [])
 
@@ -87,14 +87,14 @@ class V1Images(_Resource):
         timeout: float | None = None,
         **extras: Any,
     ) -> ImagesResponse:
-        """POST /v1/images/generations — синхронно: сервер ждёт готовую картинку
-        (до 180 с, Seedream Pro до 540 с) и отдаёт
+        """POST /v1/images/generations, synchronous: the server waits for the finished
+        image (up to 180 s, Seedream Pro up to 540 s) and returns
         `{"created": ..., "data": [{"url": ...}]}`.
 
         Args:
-            size: "1024x1024", "1280x720" и т.п. — сервер переводит в aspect_ratio.
-            quality: для моделей с выбором качества (например, Seedream Pro).
-            **extras: native-параметры модели (image_url, negative_prompt, ...).
+            size: "1024x1024", "1280x720", etc.; the server converts it to aspect_ratio.
+            quality: for models with a choice of quality (for example, Seedream Pro).
+            **extras: native model parameters (image_url, negative_prompt, ...).
         """
         body = _build_body(
             {"model": model, "prompt": prompt},
@@ -121,15 +121,15 @@ class V1Videos(_Resource):
         idempotency_key: str | None = None,
         **extras: Any,
     ) -> Video:
-        """POST /v1/videos — создаёт видео (Sora-style), сразу возвращает объект
-        `{"id", "status": "queued", ...}`. Дождаться — client.v1.videos.wait(video).
+        """POST /v1/videos: creates a video (Sora-style) and immediately returns the object
+        `{"id", "status": "queued", ...}`. To wait for it, use client.v1.videos.wait(video).
 
         Args:
-            seconds: длительность, с.
-            size: "1920x1080", "1080x1920" и т.п.
-            input_reference: URL кадра-референса (у Seedance 2.0 — список до 9 URL).
+            seconds: duration, s.
+            size: "1920x1080", "1080x1920", etc.
+            input_reference: URL of a reference frame (for Seedance 2.0, a list of up to 9 URLs).
             **extras: resolution, image_urls, video_urls, audio_urls,
-                webhook_url, negative_prompt и другие native-параметры.
+                webhook_url, negative_prompt and other native parameters.
         """
         body = _build_body(
             {"model": model, "prompt": prompt},
@@ -143,8 +143,8 @@ class V1Videos(_Resource):
         ))
 
     def retrieve(self, video: str | Mapping[str, Any]) -> Video:
-        """GET /v1/videos/{id}. Статус: queued / in_progress / completed / failed;
-        у готового видео ссылка в поле `url`."""
+        """GET /v1/videos/{id}. Status: queued / in_progress / completed / failed;
+        a finished video has its URL in the `url` field."""
         return cast(Video, self._client._request("GET", _video_path(video)))
 
     def wait(
@@ -154,14 +154,14 @@ class V1Videos(_Resource):
         timeout: float = DEFAULT_VIDEO_WAIT_TIMEOUT,
         poll_interval: float = DEFAULT_VIDEO_POLL_INTERVAL,
     ) -> Video:
-        """Опрашивает видео до completed. Принимает id или объект из create().
+        """Polls the video until completed. Accepts an id or the object from create().
 
-        Временные ошибки опроса (сеть, 429, 5xx) пережидает до дедлайна.
+        Waits out transient polling errors (network, 429, 5xx) until the deadline.
 
         Raises:
-            NexusTimeoutError: не дождались за `timeout` секунд (видео
-                продолжает генерироваться; `.task_id` — его id).
-            TaskFailedError: status='failed' (деньги возвращаются на ключ).
+            NexusTimeoutError: the video did not finish within `timeout` seconds (it
+                is still being generated; `.task_id` is its id).
+            TaskFailedError: status='failed' (the money is refunded to the key).
         """
         video_id = _video_id(video)
         deadline = time.monotonic() + timeout
@@ -185,7 +185,7 @@ class V1Videos(_Resource):
 
 
 class V1:
-    """OpenAI-совместимые эндпоинты /v1/*."""
+    """OpenAI-compatible /v1/* endpoints."""
 
     def __init__(self, client: NexusClient, chat: Chat):
         self.chat = chat

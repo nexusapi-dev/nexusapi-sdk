@@ -1,4 +1,4 @@
-"""Ресурсы клиента: `client.videos`, `client.chat.completions`, `client.v1.images` и т.д."""
+"""Client resources: `client.videos`, `client.chat.completions`, `client.v1.images`, etc."""
 from .chat import AsyncChat, AsyncChatCompletions, Chat, ChatCompletions
 from .images import AsyncImages, Images
 from .models import AsyncModels, Models

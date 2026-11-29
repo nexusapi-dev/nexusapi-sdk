@@ -1,7 +1,7 @@
 """Tests for the OpenAI-compatible /v1 resources (0.3.0).
 
-chat.completions (обычный ответ и SSE-стрим), v1.models, v1.images, v1.videos,
-политика повторов для долгих запросов. Сеть не используется — httpx.MockTransport.
+chat.completions (regular response and SSE stream), v1.models, v1.images, v1.videos,
+the retry policy for long requests. The network is not used — httpx.MockTransport.
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def no_sleep(monkeypatch):
 
 
 # ============================================================
-# chat.completions — без стрима
+# chat.completions — without streaming
 # ============================================================
 
 
@@ -102,7 +102,7 @@ def test_chat_completion_request_shape():
         model="claude-sonnet-5",
         messages=[{"role": "user", "content": "Привет"}],
         max_tokens=100,
-        temperature=None,  # None не уходит в тело
+        temperature=None,  # None is not sent in the body
         tools=[{"type": "function", "function": {"name": "f"}}],
     )
     assert reply == COMPLETION
@@ -115,7 +115,7 @@ def test_chat_completion_request_shape():
         "max_tokens": 100,
         "tools": [{"type": "function", "function": {"name": "f"}}],
     }
-    # Долгий запрос: чтение не меньше 600 с, подключение — обычный таймаут клиента.
+    # Long request: read timeout of at least 600 s, connect uses the client's regular timeout.
     assert captured["timeout"]["read"] == 600.0
     assert captured["timeout"]["connect"] == 60.0
 
@@ -133,7 +133,7 @@ def test_chat_per_call_timeout_and_user_idempotency_key():
         model="m", messages=[], idempotency_key="my-key-123", timeout=30,
     )
     assert captured["idem"] == "my-key-123"
-    # Явный timeout — общий лимит вызова: попытка получает остаток (≤ 30 с).
+    # An explicit timeout is the total limit for the call: the attempt gets what is left (≤ 30 s).
     assert 29 < captured["timeout"]["read"] <= 30
     assert 29 < captured["timeout"]["connect"] <= 30
 
@@ -163,9 +163,9 @@ def test_chat_openai_error_shape():
 
 
 def test_chat_retry_policy(no_sleep):
-    """Чат: 502/504 повторяем (прокси, сервер ещё работает). 500 — нет: он мог
-    прийти после вызова модели. 503 — нет: повтор снова отправил бы запрос
-    платному поставщику модели."""
+    """Chat: 502/504 are retried (proxy, the server is still working). 500 is not:
+    it may arrive after the model was called. 503 is not: a retry would send the
+    request to the paid model provider again."""
     for status, expected_calls in ((502, 3), (504, 3), (503, 1), (500, 1)):
         calls = {"n": 0}
         keys: set[str] = set()
@@ -206,7 +206,7 @@ def test_conflict_maps_to_conflict_error():
 
 
 # ============================================================
-# chat.completions — стрим
+# chat.completions — stream
 # ============================================================
 
 
@@ -228,14 +228,14 @@ def test_chat_stream_yields_chunks_and_closes():
         text = "".join(c["choices"][0]["delta"]["content"] for c in stream)
     assert text == "Привет"
     assert captured["body"]["stream"] is True
-    # Для стрима ключ идемпотентности не генерируется автоматически.
+    # For a stream the idempotency key is not generated automatically.
     assert "idempotency-key" not in captured["headers"]
     assert captured["headers"]["accept"] == "text/event-stream"
     assert stream.response.is_closed
 
 
 def test_chat_stream_crlf_and_split_chunks():
-    """События, разрезанные на произвольные куски, и переводы строк \\r\\n."""
+    """Events split into arbitrary pieces, and \\r\\n line breaks."""
     raw = _sse(_chunk("a"), _chunk("b"), sep="\r\n")
 
     class Chunked(httpx.SyncByteStream):
@@ -299,7 +299,7 @@ def test_chat_stream_user_idempotency_key_is_sent():
 
 
 def test_chat_stream_retries_only_unsent_requests(no_sleep):
-    # ConnectError — запрос не ушёл, повторяем.
+    # ConnectError: the request was not sent, so retry.
     calls = {"n": 0}
 
     def flaky_connect(request: httpx.Request) -> httpx.Response:
@@ -312,7 +312,7 @@ def test_chat_stream_retries_only_unsent_requests(no_sleep):
     assert [c["choices"][0]["delta"]["content"] for c in stream] == ["ok"]
     assert calls["n"] == 2
 
-    # ReadTimeout — сервер мог начать генерацию, не повторяем.
+    # ReadTimeout: the server may have started the generation, so no retry.
     calls["n"] = 0
 
     def read_timeout(request: httpx.Request) -> httpx.Response:
@@ -390,8 +390,8 @@ def test_v1_images_generate():
 
 
 def test_v1_images_504_retries_with_same_key_and_exposes_task_id(no_sleep):
-    """504 у /v1/images: задача идёт и привязана к ключу — повтор с тем же
-    ключом продолжает ждать её; если ждать уже нельзя, в ошибке task_id."""
+    """504 from /v1/images: the task is running and bound to the key, so a retry with
+    the same key keeps waiting for it; if it can't wait any longer, the error has task_id."""
     keys: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -562,7 +562,7 @@ async def test_async_v1_resources(no_sleep):
 
 
 # ============================================================
-# Обрыв долгого запроса после отправки: без автоповтора, ключ в ошибке
+# Dropped long request after sending: retried with the same key, key in the error
 # ============================================================
 
 
@@ -571,8 +571,8 @@ async def test_async_v1_resources(no_sleep):
     (httpx.ReadTimeout("slow"), APITimeoutError),
 ])
 def test_long_request_retried_after_send_with_same_key(no_sleep, exc, err_cls):
-    """Обрыв после отправки: сервер хранит результат по ключу (генерации — ту же
-    задачу), поэтому SDK повторяет с тем же ключом."""
+    """Dropped connection after sending: the server stores the result by key (for
+    generations, the same task), so the SDK retries with the same key."""
     calls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -605,7 +605,7 @@ def test_long_request_retried_when_not_sent(no_sleep):
 
 
 def test_short_post_still_retried_after_send(no_sleep):
-    """Нативный /generate и /v1/videos быстрые — повтор после обрыва как в 0.2.0."""
+    """Native /generate and /v1/videos are fast: retry after a dropped connection as in 0.2.0."""
     calls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:

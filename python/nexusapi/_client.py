@@ -1,4 +1,4 @@
-"""NexusClient и AsyncNexusClient: настройки, отправка запросов и повторы."""
+"""NexusClient and AsyncNexusClient: settings, sending requests and retries."""
 from __future__ import annotations
 
 import asyncio
@@ -48,7 +48,7 @@ from .resources.webhooks import AsyncWebhooks, Webhooks
 
 
 class _ClientBase:
-    """Общие настройки sync/async клиента."""
+    """Settings shared by the sync and async clients."""
 
     _api_key: str
     _base_url: str
@@ -90,8 +90,8 @@ class _ClientBase:
         return merged
 
     def _headers(self, auth: bool, extra_headers: Mapping[str, str] | None) -> dict[str, str]:
-        # Порядок важен: заголовки пользователя не перебивают ключ API и
-        # Idempotency-Key запроса.
+        # Order matters: user headers do not override the API key or the
+        # request's Idempotency-Key.
         headers: dict[str, str] = {}
         _set_header(headers, "User-Agent", _USER_AGENT)
         for name, value in self._default_headers.items():
@@ -103,27 +103,27 @@ class _ClientBase:
         return headers
 
     def __repr__(self) -> str:
-        # Без ключа: repr попадает в логи.
+        # No API key: repr ends up in logs.
         return f"{type(self).__name__}(base_url={self._base_url!r})"
 
 
 class NexusClient(_ClientBase):
-    """Главный sync-клиент NexusAPI.
+    """Main sync NexusAPI client.
 
     Args:
-        api_key: Bearer-токен (panel.nexusapi.dev → API ключи). Если не передан —
-            из переменной окружения NEXUSAPI_API_KEY.
-        base_url: URL API. По умолчанию NEXUSAPI_BASE_URL или https://nexusapi.dev.
-        timeout: Таймаут HTTP-запросов, с (или httpx.Timeout). Дефолт 60. Для
-            POST /generate чтение не меньше 120 с, для чата и
-            /v1/images/generations — не меньше 600 с.
-        max_retries: Сколько раз повторить при 5xx/429/сетевых ошибках.
-            Дефолт 2 (то есть до 3 попыток всего). 0 — отключить повторы.
-        default_headers: Заголовки для каждого запроса.
-        http_client: Свой httpx.Client (прокси, TLS, лимиты соединений). SDK
-            его не закрывает; таймаут и повторы берутся из настроек SDK.
+        api_key: Bearer token (panel.nexusapi.dev → API keys). If not passed,
+            taken from the NEXUSAPI_API_KEY environment variable.
+        base_url: API URL. Defaults to NEXUSAPI_BASE_URL or https://nexusapi.dev.
+        timeout: HTTP request timeout, s (or httpx.Timeout). Default 60. The read
+            timeout is at least 120 s for POST /generate and at least 600 s for
+            chat and /v1/images/generations.
+        max_retries: How many times to retry on 5xx/429/network errors.
+            Default 2 (that is, up to 3 attempts in total). 0 disables retries.
+        default_headers: Headers for every request.
+        http_client: Your own httpx.Client (proxy, TLS, connection limits). The
+            SDK does not close it; timeout and retries come from the SDK settings.
 
-    Разовые настройки — через копию: `client.with_options(timeout=5).tasks.get(id)`.
+    One-off settings go through a copy: `client.with_options(timeout=5).tasks.get(id)`.
     """
 
     def __init__(
@@ -135,7 +135,7 @@ class NexusClient(_ClientBase):
         max_retries: int = DEFAULT_MAX_RETRIES,
         default_headers: Mapping[str, str] | None = None,
         http_client: httpx.Client | None = None,
-        # Для тестов: позволяем подменить transport (httpx.MockTransport).
+        # For tests: allows replacing the transport (httpx.MockTransport).
         transport: httpx.BaseTransport | None = None,
     ):
         if http_client is not None and transport is not None:
@@ -158,9 +158,9 @@ class NexusClient(_ClientBase):
         max_retries: int | NotGiven = NOT_GIVEN,
         default_headers: Mapping[str, str] | NotGiven = NOT_GIVEN,
     ) -> NexusClient:
-        """Копия клиента с другими настройками на том же пуле соединений:
+        """A copy of the client with other settings on the same connection pool:
         `client.with_options(timeout=10, max_retries=0).videos.create(...)`.
-        Заголовки дополняют текущие. Закрывать копию не нужно."""
+        Headers are added to the current ones. The copy does not need closing."""
         return NexusClient(
             self._api_key,
             base_url=self._base_url,
@@ -192,12 +192,12 @@ class NexusClient(_ClientBase):
         deadline: float | None = None,
         retry_window: float | None = None,
     ) -> httpx.Response:
-        """Отправляет запрос с повторами; возвращает успешный httpx.Response.
+        """Sends the request with retries; returns a successful httpx.Response.
 
-        stream=True: тело не читается (его читает Stream), а повтор при
-        сетевой ошибке — только если запрос точно не ушёл (_NOT_SENT_ERRORS).
-        retry_sent_errors=False — то же правило для обычного запроса (долгие
-        /v1-запросы); по умолчанию False для стрима и True для остальных.
+        stream=True: the body is not read (Stream reads it), and a network error
+        is retried only if the request was definitely not sent (_NOT_SENT_ERRORS).
+        retry_sent_errors=False applies the same rule to a regular request (long
+        /v1 requests); defaults to False for a stream and True for everything else.
         """
         url = f"{self._base_url}{path}"
         headers = self._headers(auth, extra_headers)
@@ -231,8 +231,8 @@ class NexusClient(_ClientBase):
                     budget.attempt += 1
                     continue
 
-            # 409 после повтора самого SDK: первый запрос с этим ключом ещё
-            # выполняется на сервере. Ждём его сохранённый ответ, а не сдаёмся.
+            # 409 after the SDK's own retry: the first request with this key is
+            # still running on the server. Wait for its stored response instead of giving up.
             if resp.status_code == 409 and idem_key and budget.attempt > 0 and not stream:
                 now = time.monotonic()
                 if budget.conflict_deadline is None:
@@ -282,7 +282,7 @@ class NexusClient(_ClientBase):
         return _decode_json(resp, _get_header(extra_headers or {}, "Idempotency-Key"))
 
     def close(self) -> None:
-        """Закрывает пул соединений (если его создал SDK, а не передали снаружи)."""
+        """Closes the connection pool (if the SDK created it rather than receiving it)."""
         if self._owns_http:
             self._http.close()
 
@@ -294,17 +294,17 @@ class NexusClient(_ClientBase):
 
 
 class AsyncNexusClient(_ClientBase):
-    """Главный async-клиент NexusAPI.
+    """Main async NexusAPI client.
 
-    Использование:
+    Usage:
 
-        async with AsyncNexusClient() as client:  # ключ из NEXUSAPI_API_KEY
+        async with AsyncNexusClient() as client:  # API key from NEXUSAPI_API_KEY
             task = await client.videos.create(model="kling-v4", prompt="...")
             await task.wait()
             print(task.video_url)
 
-    Все методы — корутины. Параметры конструктора и публичный API идентичны
-    sync-варианту NexusClient; `http_client` — httpx.AsyncClient.
+    All methods are coroutines. The constructor parameters and the public API are
+    identical to the sync NexusClient; `http_client` is an httpx.AsyncClient.
     """
 
     def __init__(
@@ -338,7 +338,7 @@ class AsyncNexusClient(_ClientBase):
         max_retries: int | NotGiven = NOT_GIVEN,
         default_headers: Mapping[str, str] | NotGiven = NOT_GIVEN,
     ) -> AsyncNexusClient:
-        """Копия клиента с другими настройками на том же пуле соединений."""
+        """A copy of the client with other settings on the same connection pool."""
         return AsyncNexusClient(
             self._api_key,
             base_url=self._base_url,
@@ -402,8 +402,8 @@ class AsyncNexusClient(_ClientBase):
                     budget.attempt += 1
                     continue
 
-            # 409 после повтора самого SDK: первый запрос с этим ключом ещё
-            # выполняется на сервере. Ждём его сохранённый ответ, а не сдаёмся.
+            # 409 after the SDK's own retry: the first request with this key is
+            # still running on the server. Wait for its stored response instead of giving up.
             if resp.status_code == 409 and idem_key and budget.attempt > 0 and not stream:
                 now = time.monotonic()
                 if budget.conflict_deadline is None:

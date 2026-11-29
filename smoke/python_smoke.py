@@ -1,11 +1,11 @@
-"""Смоук-тест Python SDK против живого API.
+"""Smoke test of the Python SDK against the live API.
 
     export NEXUSAPI_API_KEY=...
-    python smoke/python_smoke.py            # бесплатные проверки
-    python smoke/python_smoke.py --paid     # + платные, около 1 ₽
+    python smoke/python_smoke.py            # free checks
+    python smoke/python_smoke.py --paid     # + paid ones, about 1 ₽
 
-Берёт SDK из ./python (текущий код репозитория), а не из установленного пакета.
-Ключ не печатает. Код выхода 0 — все проверки прошли.
+Uses the SDK from ./python (the current code in the repository), not the installed
+package. Does not print the key. Exit code 0 means all checks passed.
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ from nexusapi import (
     webhooks,
 )
 
-CHAT_MODEL = "gpt-6-luna"     # самая дешёвая текстовая модель
-IMAGE_MODEL = "nano-banana"   # самая дешёвая картинка (0,8 ₽)
+CHAT_MODEL = "gpt-6-luna"     # the cheapest text model
+IMAGE_MODEL = "nano-banana"   # the cheapest image model (0.8 ₽)
 
 results: list[bool] = []
 
@@ -37,7 +37,7 @@ def check(name: str, fn: Callable[[], Any]) -> None:
     started = time.monotonic()
     try:
         detail = fn()
-    except Exception as e:  # noqa: BLE001 — смоук-тест: печатаем любую ошибку
+    except Exception as e:  # noqa: BLE001 — smoke test: print any error
         rid = getattr(e, "request_id", None)
         print(f"✗ {name}: {type(e).__name__}: {e}" + (f" (request_id={rid})" if rid else ""))
         results.append(False)
@@ -71,7 +71,7 @@ def main() -> int:
         check("auth + /v1/models", lambda: f"{len(client.v1.models.list())} models for this key")
 
         def webhook_signing_matches() -> str:
-            # Сам секрет не печатаем: сравниваем и возвращаем только итог.
+            # Don't print the secret itself: compare and return only the outcome.
             same = client.webhooks.secret() == webhooks.secret_from_api_key(api_key)
             if not same:
                 raise AssertionError("server secret differs from SDK derivation")

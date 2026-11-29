@@ -1,4 +1,4 @@
-"""`client.tasks`: статус задачи GET /tasks/{task_id}."""
+"""`client.tasks`: task status, GET /tasks/{task_id}."""
 from __future__ import annotations
 
 from .._tasks import AsyncTask, Task, _task_kwargs, _task_path

@@ -1,9 +1,9 @@
-"""Приём вебхуков с проверкой подписи — на стандартной библиотеке, без фреймворков.
+"""Receiving webhooks with signature verification — standard library only, no frameworks.
 
     export NEXUSAPI_WEBHOOK_SECRET=whsec_...   # client.webhooks.secret()
-    python examples/webhook_server.py          # слушает :8080
+    python examples/webhook_server.py          # listens on :8080
 
-В FastAPI то же самое: body = await request.body(); webhooks.unwrap(body, request.headers, secret).
+In FastAPI it is the same: body = await request.body(); webhooks.unwrap(body, request.headers, secret).
 """
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,11 +11,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from nexusapi import webhooks
 
 SECRET = os.environ["NEXUSAPI_WEBHOOK_SECRET"]
-MAX_BODY_BYTES = 1024 * 1024  # события маленькие; больше — не от NexusAPI
+MAX_BODY_BYTES = 1024 * 1024  # events are small; anything larger is not from NexusAPI
 
 
 class Handler(BaseHTTPRequestHandler):
-    timeout = 10  # медленный клиент не держит соединение вечно
+    timeout = 10  # a slow client can't hold the connection forever
 
     def _reply(self, status: int) -> None:
         self.send_response(status)
@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(400)
         if not 0 <= length <= MAX_BODY_BYTES:
             return self._reply(413)
-        body = self.rfile.read(length)  # сырые байты: подпись считается по ним
+        body = self.rfile.read(length)  # raw bytes: the signature is computed over them
         try:
             event = webhooks.unwrap(body, dict(self.headers), SECRET)
         except webhooks.WebhookVerificationError as e:
@@ -39,5 +39,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    # Многопоточный сервер: один медленный запрос не задерживает остальные.
+    # Threaded server: one slow request does not hold up the others.
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

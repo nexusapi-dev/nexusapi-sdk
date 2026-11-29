@@ -1,4 +1,4 @@
-"""`client.models`: публичный каталог моделей GET /public/models."""
+"""`client.models`: the public model catalog, GET /public/models."""
 from __future__ import annotations
 
 from ..types import (
@@ -9,8 +9,8 @@ from ._base import _AsyncResource, _Resource
 
 class Models(_Resource):
     def list(self) -> list[ModelInfo]:
-        """Возвращает каталог моделей с ценами. Использует публичный
-        /public/models (без ключа). Список в OpenAI-формате — client.v1.models.list()."""
+        """Returns the model catalog with prices. Uses the public /public/models
+        (no key). For a list in the OpenAI format, use client.v1.models.list()."""
         data = self._client._request("GET", "/public/models", auth=False)
         return list(data or [])
 

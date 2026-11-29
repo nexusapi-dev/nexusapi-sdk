@@ -1,4 +1,4 @@
-"""Базовые классы ресурсов и сборка тела запроса."""
+"""Base resource classes and request body building."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 
 def _build_body(required: dict[str, Any], optional: dict[str, Any]) -> dict[str, Any]:
-    """Тело /v1-запроса: обязательные поля + опциональные без None."""
+    """Body of a /v1 request: required fields + optional ones that are not None."""
     body = dict(required)
     for k, v in optional.items():
         if v is not None:
@@ -17,7 +17,7 @@ def _build_body(required: dict[str, Any], optional: dict[str, Any]) -> dict[str,
 
 
 class _Resource:
-    """Общий базовый класс для resources — даёт доступ к client."""
+    """Shared base class for resources: gives access to the client."""
     def __init__(self, client: NexusClient):
         self._client = client
 

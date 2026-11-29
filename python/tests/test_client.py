@@ -1,9 +1,9 @@
 """Smoke + critical-path tests for nexusapi-sdk.
 
-Использует httpx.MockTransport — не делает реальных сетевых запросов.
-Проверяет основной flow + retry + idempotency + error mapping.
+Uses httpx.MockTransport — makes no real network requests.
+Checks the main flow + retry + idempotency + error mapping.
 
-Запуск: `pytest tests/` из SDKs/python/.
+Run: `pytest tests/` from python/.
 """
 from __future__ import annotations
 
@@ -145,7 +145,7 @@ def test_extras_with_none_are_dropped():
     client = NexusClient(api_key="k", transport=_make_mock_transport(handler))
     client.videos.create(
         model="m", prompt="p",
-        image_url=None,  # должно НЕ попасть в payload
+        image_url=None,  # must NOT end up in the payload
     )
     assert "image_url" not in captured["body"]["params"]
 

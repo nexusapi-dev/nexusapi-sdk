@@ -1,5 +1,5 @@
-"""0.4.0: конфигурация (env, with_options, http_client), иерархия ошибок и
-request_id, подпись вебхуков, сериализация задач."""
+"""0.4.0: configuration (env, with_options, http_client), the error hierarchy and
+request_id, webhook signatures, task serialization."""
 from __future__ import annotations
 
 import hashlib
@@ -41,7 +41,7 @@ def _clean_env(monkeypatch):
 
 
 # ============================================================
-# Конфигурация
+# Configuration
 # ============================================================
 
 
@@ -92,10 +92,10 @@ def test_with_options_shares_pool_and_overrides():
     quick = base.with_options(timeout=5, max_retries=0, default_headers={"X-Trace": "1"})
     assert quick._http is base._http
     with pytest.raises(InternalServerError):
-        quick.tasks.get("t")  # max_retries=0: без повтора
+        quick.tasks.get("t")  # max_retries=0: no retry
     assert seen[0]["timeout"]["read"] == 5
     assert seen[0]["team"] == "media" and seen[0]["trace"] == "1"
-    quick.close()  # копия пул не закрывает
+    quick.close()  # the copy does not close the pool
     assert base.tasks.get("t").id == "t"
     base.close()
     assert base._http.is_closed
@@ -113,7 +113,7 @@ def test_http_client_is_used_and_not_closed():
     client = NexusClient(api_key="k", base_url="https://api.test", http_client=external, timeout=30)
     client.tasks.get("t")
     assert seen["ua"].startswith("nexusapi-python/")
-    assert seen["timeout"]["read"] == 30  # таймаут SDK, а не клиента
+    assert seen["timeout"]["read"] == 30  # the SDK timeout, not the client's
     client.close()
     assert not external.is_closed
     external.close()
@@ -136,7 +136,7 @@ async def test_async_with_options_and_http_client():
 
 
 # ============================================================
-# Ошибки
+# Errors
 # ============================================================
 
 
@@ -168,12 +168,12 @@ def test_timeout_error_is_network_error():
 
 
 # ============================================================
-# Вебхуки
+# Webhooks
 # ============================================================
 
 
 def _reference_secret(api_key: str) -> str:
-    # Алгоритм сервера (app/services/webhook_signing.py).
+    # The server's algorithm (app/services/webhook_signing.py).
     return "whsec_" + hmac.new(api_key.encode(), b"nexus-webhook-signing-v1", hashlib.sha256).hexdigest()
 
 
@@ -194,7 +194,7 @@ def test_unwrap_valid_signature():
     secret = _reference_secret("k-123")
     event = webhooks.unwrap(BODY, _signed(BODY, secret), secret)
     assert event["task_id"] == "t-1" and event["status"] == "completed"
-    # регистр заголовков и str-тело
+    # header case and a str body
     lower = {k.lower(): v for k, v in _signed(BODY, secret).items()}
     assert webhooks.unwrap(BODY.decode(), lower, secret)["task_id"] == "t-1"
 
@@ -207,9 +207,9 @@ def test_multiple_signatures_any_matches():
 
 
 @pytest.mark.parametrize("mutate", [
-    lambda h, b: (h, b + b" "),  # тело изменено
+    lambda h, b: (h, b + b" "),  # body modified
     lambda h, b: ({**h, "X-Nexus-Signature": "v1=" + "0" * 64}, b),
-    lambda h, b: ({"X-Nexus-Signature": h["X-Nexus-Signature"]}, b),  # нет timestamp
+    lambda h, b: ({"X-Nexus-Signature": h["X-Nexus-Signature"]}, b),  # no timestamp
     lambda h, b: ({**h, "X-Nexus-Timestamp": "abc"}, b),
     lambda h, b: ({**h, "X-Nexus-Signature": h["X-Nexus-Signature"].replace("v1=", "v2=")}, b),
 ])
@@ -259,7 +259,7 @@ async def test_async_webhooks():
 
 
 # ============================================================
-# Задачи и типы
+# Tasks and types
 # ============================================================
 
 
@@ -285,7 +285,7 @@ def test_typed_responses_are_plain_dicts():
 
 
 # ============================================================
-# Исправления по ревью 0.4.0
+# Fixes from the 0.4.0 review
 # ============================================================
 
 
@@ -312,7 +312,7 @@ def test_headers_are_case_insensitive_and_sdk_wins():
     headers = dict(seen[0])
     assert headers["authorization"] == "Bearer k-123"
     assert headers["idempotency-key"].startswith("sdk-")
-    assert headers["user-agent"] == "custom/1"  # свой User-Agent можно
+    assert headers["user-agent"] == "custom/1"  # a custom User-Agent is allowed
 
 
 def test_explicit_timeout_bounds_the_whole_call(monkeypatch):
@@ -324,12 +324,12 @@ def test_explicit_timeout_bounds_the_whole_call(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
-        clock["t"] += 30  # каждая попытка «длится» до таймаута
+        clock["t"] += 30  # each attempt "lasts" until the timeout
         raise httpx.ReadTimeout("slow")
 
     with pytest.raises(APITimeoutError):
         _client(handler, max_retries=5).chat.completions.create(model="m", messages=[], timeout=30)
-    assert calls["n"] == 1  # после 30 с времени на повтор нет
+    assert calls["n"] == 1  # after 30 s there is no time left for a retry
 
 
 def test_chat_retries_stop_after_lock_window(monkeypatch):
@@ -341,12 +341,12 @@ def test_chat_retries_stop_after_lock_window(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["n"] += 1
-        clock["t"] += 850  # ответ пришёл позже окна повторов (840 с)
+        clock["t"] += 850  # the response arrived after the retry window (840 s)
         return httpx.Response(504, json={"error": {"message": "gateway timeout"}})
 
     with pytest.raises(InternalServerError):
         _client(handler, max_retries=3).chat.completions.create(model="m", messages=[])
-    assert calls["n"] == 1  # ближе к концу замка (900 с) повтор мог бы запустить модель второй раз
+    assert calls["n"] == 1  # closer to the end of the lock (900 s) a retry could run the model a second time
 
 
 def test_images_do_not_retry_failed_task_500(no_sleep):
@@ -405,7 +405,7 @@ def test_stream_timeout_is_api_timeout_error():
 
 
 # ============================================================
-# 0.5.0: помощники стрима
+# 0.5.0: stream helpers
 # ============================================================
 
 
@@ -468,12 +468,12 @@ def _stream(handler_body: bytes) -> Any:
 def test_stream_helpers_include_chunks_already_read():
     body = _sse_body(*CHUNKS, usage={"prompt_tokens": 3, "completion_tokens": 5})
     stream = _stream(body)
-    next(stream)  # часть уже прочитана в цикле
+    next(stream)  # part of it already read in a loop
     assert stream.text() == "Привет"
-    assert stream.text() == "Привет"  # повторный вызов — тот же результат
+    assert stream.text() == "Привет"  # a second call gives the same result
 
     stream = _stream(body)
-    for _ in stream:  # «напечатали в цикле, потом нужен итог»
+    for _ in stream:  # "printed in a loop, then the final result is needed"
         pass
     final = stream.final_completion()
     assert final["choices"][0]["message"]["content"] == "Привет"
@@ -508,7 +508,7 @@ def test_stream_helpers_reraise_stream_error():
         for _ in stream:
             pass
     with pytest.raises(nexusapi.StreamError):
-        stream.final_completion()  # итога нет — не делаем вид, что ответ полный
+        stream.final_completion()  # no final result: don't pretend the response is complete
 
 
 def test_stream_helpers_after_close_return_what_arrived():
@@ -535,7 +535,7 @@ async def test_async_stream_helpers_include_chunks_already_read():
 
 @pytest.mark.parametrize(("retry_after", "calls_expected"), [("60", 1), ("0", 2)])
 def test_chat_retry_must_be_sent_inside_lock_window(monkeypatch, retry_after, calls_expected):
-    """Повтор уходит через Retry-After: если он попадёт за 840 с, не повторяем."""
+    """The retry is sent after Retry-After: if it would land past 840 s, don't retry."""
 
     clock = {"t": 0.0}
     monkeypatch.setattr(time, "monotonic", lambda: clock["t"])

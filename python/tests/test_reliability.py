@@ -1,5 +1,5 @@
-"""0.3.1: надёжность — Retry-After, 409 после собственного повтора, таймауты
-/generate, ожидание задач, разбор нестандартных ответов, проверка входных данных.
+"""0.3.1: reliability — Retry-After, 409 after its own retry, /generate timeouts,
+waiting for tasks, parsing non-standard responses, input validation.
 """
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def test_bad_retry_after_falls_back_to_backoff(sleeps):
 
 
 # ============================================================
-# 409 после собственного повтора SDK
+# 409 after the SDK's own retry
 # ============================================================
 
 
@@ -155,7 +155,7 @@ async def test_async_conflict_after_own_retry(sleeps):
 
 
 # ============================================================
-# Таймауты /generate и ожидание задач
+# /generate timeouts and waiting for tasks
 # ============================================================
 
 
@@ -208,7 +208,7 @@ def test_wait_timeout_keeps_the_task(sleeps, monkeypatch):
     err = excinfo.value
     assert err.task_id == "t-1"
     assert err.task.id == "t-1" and err.task.status == "processing"
-    assert clock["t"] <= 10.0  # не «пересыпает» дедлайн
+    assert clock["t"] <= 10.0  # does not sleep past the deadline
 
 
 def test_wait_does_not_swallow_permanent_errors(sleeps):
@@ -254,7 +254,7 @@ async def test_async_wait_survives_transient_poll_errors(sleeps):
 
 
 # ============================================================
-# Нестандартные ответы
+# Non-standard responses
 # ============================================================
 
 
@@ -310,7 +310,7 @@ def test_task_properties_tolerate_non_dict_result():
 
 
 # ============================================================
-# Проверка входных данных
+# Input validation
 # ============================================================
 
 
@@ -365,7 +365,7 @@ def test_unsent_request_message():
 
 
 def test_client_context_manager_is_typed():
-    # mypy/pyright: `with NexusClient(...) as c` даёт NexusClient, а не Any.
+    # mypy/pyright: `with NexusClient(...) as c` gives NexusClient, not Any.
     import typing
 
     assert typing.get_type_hints(NexusClient.__enter__)["return"] is NexusClient

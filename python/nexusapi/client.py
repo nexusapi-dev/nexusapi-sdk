@@ -1,25 +1,26 @@
-"""Sync (NexusClient) и async (AsyncNexusClient) клиенты NexusAPI.
+"""Sync (NexusClient) and async (AsyncNexusClient) NexusAPI clients.
 
-Публичный API одинаков, методы идентичны по сигнатурам — отличается только
-блокирующий vs `await`. Дизайн вдохновлён OpenAI/Stripe-стилем:
-`client.<resource>.<verb>(...)`. Без магии и метапрограммирования.
+The public API is the same and the method signatures are identical; the only
+difference is blocking vs `await`. The design is inspired by the OpenAI/Stripe
+style: `client.<resource>.<verb>(...)`. No magic and no metaprogramming.
 
-Ресурсы:
-- нативный API: `videos`, `images`, `tasks`, `models` (`POST /generate`,
+Resources:
+- native API: `videos`, `images`, `tasks`, `models` (`POST /generate`,
   `GET /tasks/{id}`, `GET /public/models`);
-- OpenAI-совместимый `/v1`: `chat.completions` (в том числе SSE-стрим) и
-  `v1.models`, `v1.images`, `v1.videos`. `client.v1.chat` — тот же объект,
-  что и `client.chat`.
+- OpenAI-compatible `/v1`: `chat.completions` (including the SSE stream) and
+  `v1.models`, `v1.images`, `v1.videos`. `client.v1.chat` is the same object
+  as `client.chat`.
 
 Reliability:
-- **Retries on 5xx + 429 + network errors** — до `max_retries` (дефолт 2) с
-  экспоненциальным backoff (0.5s, 1s, 2s + jitter).
-- **Auto Idempotency-Key** — на каждом POST автоматически генерируется UUID v4
-  (если клиент не передал свой). Гарантирует что retry не создаст дубль задачи
-  и второго списания. Исключение — стрим чата: ключ уходит только если его
-  передали явно, а повтор делается только когда запрос не дошёл до сервера.
+- **Retries on 5xx + 429 + network errors**: up to `max_retries` (default 2) with
+  exponential backoff (0.5s, 1s, 2s + jitter).
+- **Auto Idempotency-Key**: a UUID v4 is generated automatically for every POST
+  (unless the caller passed their own). It guarantees that a retry does not
+  create a duplicate task or a second charge. The exception is the chat stream:
+  the key is sent only if passed explicitly, and a retry happens only when the
+  request did not reach the server.
 
-Sync пример:
+Sync example:
     from nexusapi import NexusClient
     with NexusClient(api_key="...") as client:
         task = client.videos.create(model="kling-v4", prompt="a cat", duration=5)
@@ -28,11 +29,11 @@ Sync пример:
 
         reply = client.chat.completions.create(
             model="claude-sonnet-5",
-            messages=[{"role": "user", "content": "Привет"}],
+            messages=[{"role": "user", "content": "Hi!"}],
         )
         print(reply["choices"][0]["message"]["content"])
 
-Async пример:
+Async example:
     import asyncio
     from nexusapi import AsyncNexusClient
 
@@ -44,8 +45,8 @@ Async пример:
 
     asyncio.run(main())
 """
-# Код разнесён по модулям (_client, _tasks, _streaming, _http, resources/); здесь —
-# прежние публичные имена, чтобы `from nexusapi.client import ...` продолжал работать.
+# The code is split into modules (_client, _tasks, _streaming, _http, resources/); this
+# module keeps the old public names so `from nexusapi.client import ...` keeps working.
 from ._client import AsyncNexusClient, NexusClient
 from ._constants import (
     DEFAULT_BASE_URL,
@@ -62,7 +63,7 @@ from ._constants import (
     NOT_GIVEN,
     VERSION,
     NotGiven,
-    logger,  # noqa: F401 — прежнее имя nexusapi.client.logger
+    logger,  # noqa: F401 — the old name nexusapi.client.logger
 )
 from ._streaming import AsyncStream, Stream
 from ._tasks import AsyncTask, Task
