@@ -14,7 +14,7 @@ Resources:
 Reliability:
 - **Retries on 5xx + 429 + network errors**: up to `max_retries` (default 2) with
   exponential backoff (0.5s, 1s, 2s + jitter).
-- **Auto Idempotency-Key**: a UUID v4 is generated automatically for every POST
+- **Auto Idempotency-Key**: an `sdk-<uuid4>` key is generated for every POST
   (unless the caller passed their own). It guarantees that a retry does not
   create a duplicate task or a second charge. The exception is the chat stream:
   the key is sent only if passed explicitly, and a retry happens only when the

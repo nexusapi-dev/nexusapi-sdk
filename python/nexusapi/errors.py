@@ -37,8 +37,10 @@ class NexusError(Exception):
             generations (/generate, /v1/images, /v1/videos) to the key: a retry
             with the same key returns the same task and does not charge a second
             time, even after a 5xx or a dropped connection. For chat the server
-            stores only a successful response: after a 5xx a retry calls the
-            model again.
+            stores a successful response and a 424 (the outcome at the model is
+            unknown): a retry with the same key returns them and does not call
+            the model again. After a 503 nothing was sent or charged; after a
+            500 a retry may call the model again.
         task_id, task: the task the error refers to (waiting for a task,
             504 from /v1/images).
     """

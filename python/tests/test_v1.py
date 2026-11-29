@@ -163,10 +163,11 @@ def test_chat_openai_error_shape():
 
 
 def test_chat_retry_policy(no_sleep):
-    """Chat: 502/504 are retried (proxy, the server is still working). 500 is not:
-    it may arrive after the model was called. 503 is not: a retry would send the
-    request to the paid model provider again."""
-    for status, expected_calls in ((502, 3), (504, 3), (503, 1), (500, 1)):
+    """Chat: 502/504 are retried (proxy, the server is still working), and so is
+    503 (the request did not reach the model provider). 500 is not: it may arrive
+    after the model was called. 424 is not: the server stored it under the key,
+    and a retry would get the same 424."""
+    for status, expected_calls in ((502, 3), (504, 3), (503, 3), (500, 1), (424, 1)):
         calls = {"n": 0}
         keys: set[str] = set()
 

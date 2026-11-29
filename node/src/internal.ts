@@ -67,14 +67,15 @@ export const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 500, 502, 5
 // Idempotency-Key: a retry after a 5xx or a dropped connection returns the same task, and
 // after a 504 from /v1/images the retry keeps waiting for it, so we retry them as usual.
 //
-// Chat is not bound to a task: the server stores only a successful response, and a 500 may
-// come after the model was called, so we do not retry it. 502/504 come from the proxy
-// while the server is still working: a retry with the same key gets 409 (the SDK waits)
-// or the saved response.
-export const CHAT_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 504]);
-// For chat, the server also returns 503 after a failed call to the model provider (including
-// on a timeout): the response is not saved, and a retry would send the paid request to the
-// provider again. So we do not retry 503 for chat.
+// Chat is not bound to a task. The server saves two chat responses under the key: a
+// successful one, and 424 when the request reached the model provider but no complete
+// answer came back (a retry with the same key gets the same 424 and is not sent again;
+// 424 is not retried). 503 means the request did not reach the provider or the provider
+// rejected it: nothing is charged, so a retry is safe. 502/504 come from the proxy while
+// the server is still working: a retry with the same key gets 409 (the SDK waits) or the
+// saved response. A 500 may come after the model was called and is not saved, so we do
+// not retry it.
+export const CHAT_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 502, 503, 504]);
 
 // The Idempotency-Key lock on the server lives 900 s: after that a chat retry could run
 // the model a second time while the first request is still going. Chat retries and waits
