@@ -15,7 +15,7 @@ class Videos(_Resource):
         self,
         *,
         model: str,
-        prompt: str,
+        prompt: str | None = None,
         duration: int | None = None,
         aspect_ratio: str | None = None,
         idempotency_key: str | None = None,
@@ -25,7 +25,9 @@ class Videos(_Resource):
 
         Args:
             model: Model ID (for example, "kling-v4"). See client.models.list().
-            prompt: Text description.
+            prompt: Text description. Required by the models, except a run from a
+                template: `template_key=` (see client.templates.list()) sets the
+                prompt, so leave it out.
             duration: Duration in seconds. None means the model default.
             aspect_ratio: "16:9" / "9:16" / "1:1" / etc. None means the model default.
             idempotency_key: Optional. If passed, a retry with the same key
@@ -33,7 +35,8 @@ class Videos(_Resource):
                 generates a UUID itself, and retries after a failure stay safe.
                 See docs.nexusapi.dev/concepts/idempotency.
             **extras: Any native model parameters (webhook_url, negative_prompt,
-                image_url for image-to-video, etc.), passed straight to the API.
+                image_url for image-to-video, template_key and image_urls for a
+                template, etc.), passed straight to the API.
         """
         params = _build_generate_params(
             model=model, prompt=prompt, duration=duration,
@@ -57,7 +60,7 @@ class AsyncVideos(_AsyncResource):
         self,
         *,
         model: str,
-        prompt: str,
+        prompt: str | None = None,
         duration: int | None = None,
         aspect_ratio: str | None = None,
         idempotency_key: str | None = None,

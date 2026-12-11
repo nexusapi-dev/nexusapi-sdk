@@ -158,19 +158,31 @@ export interface ImagesResponse {
 
 export interface V1VideoCreateParams {
   model: string;
-  prompt: string;
+  /** Text description. Leave it out for a run from a template (`template_key`, see `client.templates.list()`). */
+  prompt?: string;
   /** Duration, s. */
   seconds?: number | string;
   /** "1920x1080", "1080x1920"… */
   size?: string;
-  /** Reference frame URL (for Seedance 2.0, an array of up to 9 URLs). */
+  /**
+   * URL of the first frame; the server puts it into the model's first-frame field. For
+   * Seedance 2.0 and 2.5 these are reference images (image_urls): a URL or an array of up
+   * to 9. A model without a first frame answers 400 unsupported_parameter.
+   */
   input_reference?: string | string[];
   seed?: number;
   resolution?: string;
+  /** Template key from `client.templates.list()`; the template sets the prompt. */
+  template_key?: string;
   idempotencyKey?: string;
   /** Cancels the request. */
   signal?: AbortSignal;
-  /** image_urls, video_urls, audio_urls, webhook_url, negative_prompt, … */
+  /**
+   * image_urls, video_urls, audio_urls, webhook_url, negative_prompt and other native
+   * parameters of the model. A parameter the model does not have is rejected before any
+   * charge: 400 unknown_parameter, or 422 for models with a strict schema (nexus-genjutsu,
+   * for example).
+   */
   [extra: string]: unknown;
 }
 

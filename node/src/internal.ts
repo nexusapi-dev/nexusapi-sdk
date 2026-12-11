@@ -96,10 +96,13 @@ export const SAFE_RETRY_STATUSES: ReadonlySet<number> = new Set([429, 503]);
 // 300 s; longer only with a custom fetch (undici Agent with headersTimeout: 0).
 export const DEFAULT_LONG_TIMEOUT_MS = 600_000;
 
-// For some models POST /generate checks the input files before responding (up to 90 s).
+// For some models POST /generate checks the input files before responding (up to about
+// 100 s).
 export const DEFAULT_GENERATE_TIMEOUT_MS = 120_000;
 
-// A longer Retry-After is not honored: backoff instead of an hour-long sleep.
+// The longest Retry-After the SDK waits out before a retry. If the server asks to wait
+// longer (a model is switched off for a few minutes), a retry right away would fail the
+// same way, so the error is thrown at once with `retryAfterMs`.
 export const MAX_RETRY_AFTER_MS = 60_000;
 
 // How long to wait for the server to finish the first request if the SDK's own retry
@@ -153,7 +156,7 @@ export function backoffDelayMs(attempt: number): number {
 /**
  * Retry-After in ms: `retry-after-ms`, `retry-after` (seconds or an HTTP date).
  * undefined if the header is missing or the value is unusable (negative, not a number,
- * greater than MAX_RETRY_AFTER_MS).
+ * infinite).
  */
 export function parseRetryAfterMs(headers: Headers): number | undefined {
   let ms: number | undefined;
@@ -170,7 +173,7 @@ export function parseRetryAfterMs(headers: Headers): number | undefined {
       if (!Number.isNaN(date)) ms = date - Date.now();
     }
   }
-  if (ms === undefined || !Number.isFinite(ms) || ms < 0 || ms > MAX_RETRY_AFTER_MS) {
+  if (ms === undefined || !Number.isFinite(ms) || ms < 0) {
     return undefined;
   }
   return ms;

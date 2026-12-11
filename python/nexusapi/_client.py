@@ -42,6 +42,7 @@ from .resources.chat import AsyncChat, Chat
 from .resources.images import AsyncImages, Images
 from .resources.models import AsyncModels, Models
 from .resources.tasks import AsyncTasks, Tasks
+from .resources.templates import AsyncTemplates, Templates
 from .resources.v1 import V1, AsyncV1
 from .resources.videos import AsyncVideos, Videos
 from .resources.webhooks import AsyncWebhooks, Webhooks
@@ -147,6 +148,7 @@ class NexusClient(_ClientBase):
         self.images = Images(self)
         self.tasks = Tasks(self)
         self.models = Models(self)
+        self.templates = Templates(self)
         self.chat = Chat(self)
         self.v1 = V1(self, self.chat)
         self.webhooks = Webhooks(self)
@@ -223,11 +225,11 @@ class NexusClient(_ClientBase):
                 raise _network_error(e, budget.attempt, idem_key, stream) from e
 
             if resp.status_code in retry_statuses:
-                delay = _retry_delay(resp, budget.attempt)
-                if budget.can_retry(delay):
+                status_delay = _retry_delay(resp, budget.attempt)
+                if status_delay is not None and budget.can_retry(status_delay):
                     resp.close()
-                    _log_retry(method, path, budget.attempt, self._max_retries, delay, f"HTTP {resp.status_code}")
-                    time.sleep(delay)
+                    _log_retry(method, path, budget.attempt, self._max_retries, status_delay, f"HTTP {resp.status_code}")
+                    time.sleep(status_delay)
                     budget.attempt += 1
                     continue
 
@@ -327,6 +329,7 @@ class AsyncNexusClient(_ClientBase):
         self.images = AsyncImages(self)
         self.tasks = AsyncTasks(self)
         self.models = AsyncModels(self)
+        self.templates = AsyncTemplates(self)
         self.chat = AsyncChat(self)
         self.v1 = AsyncV1(self, self.chat)
         self.webhooks = AsyncWebhooks(self)
@@ -394,11 +397,11 @@ class AsyncNexusClient(_ClientBase):
                 raise _network_error(e, budget.attempt, idem_key, stream) from e
 
             if resp.status_code in retry_statuses:
-                delay = _retry_delay(resp, budget.attempt)
-                if budget.can_retry(delay):
+                status_delay = _retry_delay(resp, budget.attempt)
+                if status_delay is not None and budget.can_retry(status_delay):
                     await resp.aclose()
-                    _log_retry(method, path, budget.attempt, self._max_retries, delay, f"HTTP {resp.status_code}")
-                    await asyncio.sleep(delay)
+                    _log_retry(method, path, budget.attempt, self._max_retries, status_delay, f"HTTP {resp.status_code}")
+                    await asyncio.sleep(status_delay)
                     budget.attempt += 1
                     continue
 

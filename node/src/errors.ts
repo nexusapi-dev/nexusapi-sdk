@@ -47,6 +47,12 @@ export class NexusError extends Error {
   taskId?: string;
   /** The task object (a Task or a /v1 video object), if there is one. */
   task?: unknown;
+  /**
+   * The response's Retry-After, ms: how long to wait before trying again (for example, a
+   * 503 while a model is switched off; nothing was charged). The SDK itself waits out at
+   * most 60 s before a retry; if the server asks for longer, the error is thrown at once.
+   */
+  retryAfterMs?: number;
 
   constructor(message: string, status?: number, responseBody?: unknown) {
     super(message);

@@ -3,6 +3,48 @@
 The Python (`nexusapi-sdk` on PyPI) and Node (`nexusapi-sdk` on npm) SDKs are
 released together with the same version numbers. [SemVer](https://semver.org/).
 
+## Unreleased
+
+Backward compatible with 0.5.x: existing calls work without changes. One
+behavior change: a long `Retry-After` is no longer retried (see "Changed").
+
+Added:
+
+- Video templates: `client.templates.list()` and `client.templates.get(key)`
+  (`GET /public/templates`, free, sent without the API key) with the
+  `TemplateInfo` type. A
+  template fixes the prompt, the source video and the settings; run one with
+  `videos.create(model=..., template_key=..., image_urls=[...])`.
+- `prompt` is optional in `videos.create` and `v1.videos.create` (in Node,
+  `prompt?: string`), so a run from a template works: the server rejects any
+  `prompt` other than the template's own, which it does not disclose. When
+  `prompt` is not passed, the SDK does not send the field.
+- Webhooks: `secret` accepts several secrets, `secret=[NEW, OLD]` (Node:
+  `[NEW, OLD]` or `{ secret: [NEW, OLD] }`); the signature must match any one.
+  After an API key change, webhooks of tasks created with the old key still
+  come signed with the old key's secret.
+- Errors have `retry_after` (Python, seconds) / `retryAfterMs` (Node): the
+  response's `Retry-After`.
+
+Changed:
+
+- A retryable response whose `Retry-After` is longer than 60 s is not
+  retried: the error is raised at once with `retry_after` / `retryAfterMs`.
+  The server answers so, for example, with a 503 when a model is switched off
+  and more than a minute of the pause (up to 5 minutes) is left; nothing is
+  charged. Before, the SDK ignored such a
+  header and retried within a couple of seconds, which failed the same way.
+  A `Retry-After` up to 60 s is waited out as before.
+- README: the Seedance 2.5 example uses reference images (`image_urls`);
+  `start_image_url` is rejected for that model. New sections: video templates
+  and webhooks after an API key change.
+- Docstrings: `input_reference` of `v1.videos.create` (Seedance 2.0 and 2.5
+  take reference images, a model without a first frame answers 400), unknown
+  `/v1/videos` parameters are rejected before any charge (400
+  `unknown_parameter`, or 422 for models with a strict schema);
+  `POST /generate` can take about 100 s to respond.
+- The smoke test also checks the template list (free).
+
 ## 0.5.2 — 2026-11-30
 
 No changes to the public API; upgrading from 0.5.1 needs no code changes.

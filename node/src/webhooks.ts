@@ -11,7 +11,9 @@
  * The secret is `whsec_…`: `client.webhooks.secret()` (GET /webhooks/secret) returns it,
  * and it is also derived from the API key the task was created with. The key cannot be
  * recovered from the secret, so a service that only receives webhooks needs just
- * the secret.
+ * the secret. After an API key change, webhooks of tasks created with the old key still
+ * come signed with the old key's secret: pass both, `[NEW_SECRET, OLD_SECRET]`, until
+ * those tasks are done.
  *
  * ```ts
  * import { unwrapWebhook, WebhookVerificationError } from "nexusapi-sdk";
@@ -48,6 +50,9 @@ export interface WebhookEvent {
   error?: string | null;
   [k: string]: unknown;
 }
+
+/** One `whsec_…` secret or several (the signature must match any of them). */
+export type WebhookSecrets = string | readonly string[];
 
 /** The raw request body: a string or bytes, exactly as received. */
 export type WebhookPayload = string | Uint8Array | ArrayBuffer;
@@ -147,15 +152,23 @@ export async function webhookSecretFromApiKey(apiKey: string): Promise<string> {
  * @param payload the raw request body, without re-serializing the JSON
  *   (in Express: `express.raw({ type: "application/json" })`).
  * @param headers the request headers (case-insensitive).
- * @param secret the `whsec_…` secret.
+ * @param secret the `whsec_…` secret, or an array of them: the signature must match any
+ *   one (after an API key change, the new and the old secret).
  */
 export async function verifyWebhookSignature(
   payload: WebhookPayload,
   headers: WebhookHeaders,
-  secret: string,
+  secret: WebhookSecrets,
   options: VerifyWebhookOptions = {},
 ): Promise<void> {
-  if (!secret) throw new WebhookVerificationError("Webhook secret is empty");
+  const secrets: readonly unknown[] =
+    secret === undefined || secret === null ? [] : Array.isArray(secret) ? secret : [secret];
+  if (!secrets.every((s) => typeof s === "string")) {
+    throw new WebhookVerificationError("Webhook secret must be a string or an array of strings");
+  }
+  if (secrets.length === 0 || !secrets.every((s) => s)) {
+    throw new WebhookVerificationError("Webhook secret is empty");
+  }
   const timestampRaw = headerValue(headers, TIMESTAMP_HEADER);
   const signatureRaw = headerValue(headers, SIGNATURE_HEADER);
   if (!timestampRaw || !signatureRaw) {
@@ -180,25 +193,26 @@ export async function verifyWebhookSignature(
   const signed = new Uint8Array(prefix.length + body.length);
   signed.set(prefix, 0);
   signed.set(body, prefix.length);
-  const expected = await hmacSha256Hex(secret, signed);
+  const expected = await Promise.all(secrets.map((s) => hmacSha256Hex(s as string, signed)));
   for (const part of signatureRaw.split(",")) {
     const eq = part.indexOf("=");
     if (eq === -1) continue;
     const version = part.slice(0, eq).trim();
     const value = part.slice(eq + 1).trim();
-    if (version === SIGNATURE_VERSION && timingSafeEqual(value, expected)) return;
+    if (version === SIGNATURE_VERSION && expected.some((digest) => timingSafeEqual(value, digest))) return;
   }
   throw new WebhookVerificationError("Webhook signature does not match");
 }
 
 /**
  * Verifies the signature and returns the event (`task_id`, `status`, `result`, `error`).
+ * `secret` is one secret or an array of them, as in verifyWebhookSignature().
  * @throws WebhookVerificationError if verification fails or the body is not a JSON object
  */
 export async function unwrapWebhook(
   payload: WebhookPayload,
   headers: WebhookHeaders,
-  secret: string,
+  secret: WebhookSecrets,
   options: VerifyWebhookOptions = {},
 ): Promise<WebhookEvent> {
   await verifyWebhookSignature(payload, headers, secret, options);

@@ -70,6 +70,14 @@ def main() -> int:
         check("public catalog", lambda: f"{len(client.models.list())} models")
         check("auth + /v1/models", lambda: f"{len(client.v1.models.list())} models for this key")
 
+        def templates() -> str:
+            items = client.templates.list()
+            if items and client.templates.get(items[0]["key"]).get("key") != items[0]["key"]:
+                raise AssertionError("templates.get returned another key")
+            return f"{len(items)} templates"
+
+        check("video templates", templates)
+
         def webhook_signing_matches() -> str:
             # Don't print the secret itself: compare and return only the outcome.
             same = client.webhooks.secret() == webhooks.secret_from_api_key(api_key)

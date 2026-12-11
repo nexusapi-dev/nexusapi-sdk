@@ -227,15 +227,27 @@ event = webhooks.unwrap(body, request.headers, secret=WEBHOOK_SECRET)
 Signatures older than 5 minutes are rejected (change it with `tolerance=`), so
 an intercepted request cannot be replayed.
 
+After an API key change, webhooks of tasks created with the old key still come
+signed with the old key's secret. Save that secret before you revoke the old
+key (`client.webhooks.secret()` with the old key, or
+`webhooks.secret_from_api_key(old_key)`), and accept both secrets until those
+tasks are done:
+
+```python
+event = webhooks.unwrap(body, request.headers, secret=[NEW_SECRET, OLD_SECRET])
+```
+
 ## Features
 
 - **Sync (`NexusClient`) and async (`AsyncNexusClient`)** with the same API:
   use it in scripts or inside FastAPI/aiohttp without blocking the event loop.
 - **Automatic retries** on 5xx, 429 and network errors: up to 3 attempts by
   default, with exponential backoff (0.5 s, 1 s, 2 s + jitter). Honors
-  `Retry-After` (seconds, HTTP date, `retry-after-ms`; never waits longer than
-  60 s). Configure with `max_retries=N`. Retries are logged to the `nexusapi`
-  logger at INFO level.
+  `Retry-After` (seconds, HTTP date, `retry-after-ms`) up to 60 s. If the
+  server asks to wait longer (for example, a 503 while a model is switched off
+  for a few minutes; nothing is charged), the SDK does not retry and raises the
+  error at once, with `retry_after` in seconds. Configure with `max_retries=N`.
+  Retries are logged to the `nexusapi` logger at INFO level.
 - **Automatic Idempotency-Key**: every POST gets an `sdk-<uuid4>` key unless you pass your
   own (8–256 characters). The server binds generations (`/generate`,
   `/v1/images`, `/v1/videos`) to the key, so a retry with the same key after a
@@ -269,8 +281,8 @@ an intercepted request cannot be replayed.
   again instead of creating a new one. `images.generate` waits up to 600 s by
   default.
 - **Every native parameter** goes through `**kwargs`: `webhook_url`,
-  `negative_prompt`, `image_urls`, `cfg_scale`, `start_image_url` /
-  `video_urls` / `audio_urls` for Seedance and Wan, and so on. Pass them
+  `negative_prompt`, `image_urls`, `cfg_scale`, `video_urls` / `audio_urls`
+  for Seedance and Wan, `template_key` for templates, and so on. Pass them
   straight to `create()` / `generate()`; each model's parameters are listed at
   [docs.nexusapi.dev/models](https://docs.nexusapi.dev/models/).
 - **Typed errors**, all subclasses of `NexusError`:
@@ -285,7 +297,8 @@ an intercepted request cannot be replayed.
     `WebhookVerificationError`.
 
   Fields: `status_code`, `headers`, `response_body`, `request_id`, `code`,
-  `type`, `param`, `idempotency_key`, and `task_id` for task errors.
+  `type`, `param`, `idempotency_key`, `retry_after` (seconds from the
+  `Retry-After` header), and `task_id` for task errors.
 - **Types**: responses are described in `nexusapi.types` (TypedDicts such as
   `ChatCompletion`, `Video`, `ImagesResponse`); the package passes
   `mypy --strict`. At runtime they are plain dicts.
@@ -309,17 +322,41 @@ return task.id  # store it in your DB and wait for the callback
 
 See "Webhooks and signature verification" for checking the signature.
 
-### Image to video (Seedance)
+### Video from reference images (Seedance 2.5)
 
 ```python
 video = client.videos.create(
     model="seedance-2.5",
-    prompt="The camera slowly pulls back to reveal the landscape",
+    prompt="The character from the reference walks along the beach at sunset",
     duration=5,
-    start_image_url="https://your-bucket.s3.../start-frame.jpg",
+    image_urls=["https://your-bucket.s3.../character.jpg"],
 ).wait(timeout=600)
 print(video.video_url)
 ```
+
+Seedance 2.5 has no first or last frame: images are references (`image_urls`,
+up to 30), and `start_image_url` / `end_image_url` are rejected with 422.
+
+### Video from a template
+
+A template fixes the prompt, the source video and the settings; you swap in
+your images. Reading templates is free, and the request is sent without
+your API key.
+
+```python
+for t in client.templates.list():
+    print(t["key"], t["name"], t["slots"])  # slots: what each image is for, in order
+
+template = client.templates.get("<key from the list>")
+task = client.videos.create(
+    model=template["defaults"]["model_name"],
+    template_key=template["key"],
+    image_urls=my_images,  # exactly template["image_count"] HTTPS URLs, in slot order
+).wait()
+```
+
+Do not pass `prompt`: the template sets it, as well as the duration, the
+aspect ratio and the source video.
 
 ### Image editing (Nano-Banana Pro)
 

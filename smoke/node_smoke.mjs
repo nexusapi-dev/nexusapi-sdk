@@ -51,6 +51,13 @@ const client = new NexusClient();
 
 await check("public catalog", async () => `${(await client.models.list()).length} models`);
 await check("auth + /v1/models", async () => `${(await client.v1.models.list()).length} models for this key`);
+await check("video templates", async () => {
+  const items = await client.templates.list();
+  if (items.length && (await client.templates.get(items[0].key)).key !== items[0].key) {
+    throw new Error("templates.get returned another key");
+  }
+  return `${items.length} templates`;
+});
 await check("webhook secret", async () => {
   if ((await client.webhooks.secret()) !== (await webhookSecretFromApiKey(apiKey))) {
     throw new Error("server secret differs from SDK derivation");

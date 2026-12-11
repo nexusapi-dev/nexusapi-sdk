@@ -153,6 +153,38 @@ class ModelInfo(TypedDict, total=False):
 
 
 # ============================================================
+# Templates GET /public/templates
+# ============================================================
+
+
+class TemplateDefaults(TypedDict, total=False):
+    """Parameters the template sets. `prompt` is not shown: the key selects it."""
+
+    model_name: str
+    mode: str
+    duration: int
+    resolution: str
+    aspect_ratio: str
+    generate_audio: bool
+    video_urls: list[str]
+    image_urls: list[str]
+    audio_urls: list[str]
+
+
+class TemplateInfo(TypedDict, total=False):
+    """A ready-made video template."""
+
+    key: str
+    name: str
+    description: str
+    source_id: str
+    image_count: int
+    slots: list[str]
+    defaults: TemplateDefaults
+    preview_url: str
+
+
+# ============================================================
 # Webhooks
 # ============================================================
 
@@ -188,6 +220,8 @@ __all__ = [
     "ModelInfo",
     "OpenAIModel",
     "PricingOption",
+    "TemplateDefaults",
+    "TemplateInfo",
     "Video",
     "VideoError",
     "WebhookEvent",

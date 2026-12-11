@@ -215,13 +215,26 @@ const event = await unwrapWebhook(rawBody, request.headers, process.env.NEXUS_WE
 Signatures older than 5 minutes are rejected (change it with
 `toleranceSeconds`), so an intercepted request cannot be replayed.
 
+After an API key change, webhooks of tasks created with the old key still come
+signed with the old key's secret. Save that secret before you revoke the old
+key (`client.webhooks.secret()` with the old key, or
+`webhookSecretFromApiKey(oldKey)`), and accept both secrets until those tasks
+are done:
+
+```ts
+const event = await unwrapWebhook(rawBody, request.headers, [NEW_SECRET, OLD_SECRET]);
+// or: client.webhooks.unwrap(rawBody, request.headers, { secret: [NEW_SECRET, OLD_SECRET] })
+```
+
 ## Features
 
 - **Automatic retries** on 5xx, 429 and network errors: up to 3 attempts by
   default, with exponential backoff (0.5 s, 1 s, 2 s + jitter). Honors
-  `Retry-After` (seconds, HTTP date, `retry-after-ms`; never waits longer than
-  60 s). Configure with `maxRetries: N` in the client options. `signal` cancels
-  the pause between retries.
+  `Retry-After` (seconds, HTTP date, `retry-after-ms`) up to 60 s. If the
+  server asks to wait longer (for example, a 503 while a model is switched off
+  for a few minutes; nothing is charged), the SDK does not retry and throws the
+  error at once, with `retryAfterMs`. Configure with `maxRetries: N` in the
+  client options. `signal` cancels the pause between retries.
 - **Automatic Idempotency-Key**: every POST gets an `sdk-<uuid4>` key unless you pass your
   own (8–256 printable ASCII characters). The server binds generations
   (`/generate`, `/v1/images`, `/v1/videos`) to the key, so a retry with the same
@@ -261,9 +274,9 @@ Signatures older than 5 minutes are rejected (change it with
   the task) or a chat stream, or pass your own `fetch` with an undici
   `Agent({ headersTimeout: 0 })`.
 - **Every native parameter** (`webhook_url`, `negative_prompt`, `image_urls`,
-  `cfg_scale`, `start_image_url` / `video_urls` / `audio_urls` for Seedance and
-  Wan, and so on) goes straight into `create()` / `generate()` as a regular
-  field; each model's parameters are listed at
+  `cfg_scale`, `video_urls` / `audio_urls` for Seedance and Wan, `template_key`
+  for templates, and so on) goes straight into `create()` / `generate()` as a
+  regular field; each model's parameters are listed at
   [docs.nexusapi.dev/models](https://docs.nexusapi.dev/models/).
 - **Typed errors**, all subclasses of `NexusError`:
   - `APIStatusError` for any HTTP error response, with subclasses
@@ -276,7 +289,8 @@ Signatures older than 5 minutes are rejected (change it with
     `TaskFailedError`, `WebhookVerificationError`.
 
   Fields: `status`, `headers`, `responseBody`, `requestId`, `code`, `type`,
-  `param`, `idempotencyKey`, and `taskId` for task errors.
+  `param`, `idempotencyKey`, `retryAfterMs` (the `Retry-After` header, ms), and
+  `taskId` for task errors.
 - **TypeScript-first**: full types for every method, checked with
   arethetypeswrong for both `import` and `require`.
 - **Zero dependencies**: only the built-in `fetch` and WebCrypto.
@@ -298,18 +312,44 @@ return task.id;  // store it in your DB and wait for the callback
 
 See "Webhooks and signature verification" for checking the signature.
 
-### Image to video (Seedance)
+### Video from reference images (Seedance 2.5)
 
 ```ts
 const video = await client.videos.create({
   model: "seedance-2.5",
-  prompt: "The camera slowly pulls back to reveal the landscape",
+  prompt: "The character from the reference walks along the beach at sunset",
   duration: 5,
-  start_image_url: "https://your-bucket.s3.../start-frame.jpg",
+  image_urls: ["https://your-bucket.s3.../character.jpg"],
 });
 await video.wait();
 console.log(video.videoUrl);
 ```
+
+Seedance 2.5 has no first or last frame: images are references (`image_urls`,
+up to 30), and `start_image_url` / `end_image_url` are rejected with 422.
+
+### Video from a template
+
+A template fixes the prompt, the source video and the settings; you swap in
+your images. Reading templates is free, and the request is sent without
+your API key.
+
+```ts
+for (const t of await client.templates.list()) {
+  console.log(t.key, t.name, t.slots); // slots: what each image is for, in order
+}
+
+const template = await client.templates.get("<key from the list>");
+const task = await client.videos.create({
+  model: template.defaults.model_name,
+  template_key: template.key,
+  image_urls: myImages, // exactly template.image_count HTTPS URLs, in slot order
+});
+await task.wait();
+```
+
+Do not pass `prompt`: the template sets it, as well as the duration, the
+aspect ratio and the source video.
 
 ### Image editing (Nano-Banana Pro)
 

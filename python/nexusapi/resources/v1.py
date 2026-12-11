@@ -113,7 +113,7 @@ class V1Videos(_Resource):
         self,
         *,
         model: str,
-        prompt: str,
+        prompt: str | None = None,
         seconds: int | str | None = None,
         size: str | None = None,
         input_reference: str | list[str] | None = None,
@@ -125,16 +125,24 @@ class V1Videos(_Resource):
         `{"id", "status": "queued", ...}`. To wait for it, use client.v1.videos.wait(video).
 
         Args:
+            prompt: text description. Leave it out for a run from a template
+                (`template_key=`, see client.templates.list()).
             seconds: duration, s.
             size: "1920x1080", "1080x1920", etc.
-            input_reference: URL of a reference frame (for Seedance 2.0, a list of up to 9 URLs).
+            input_reference: URL of the first frame; the server puts it into the
+                model's first-frame field. For Seedance 2.0 and 2.5 these are
+                reference images (image_urls): a URL or a list of up to 9. A model
+                without a first frame answers 400 unsupported_parameter.
             **extras: resolution, image_urls, video_urls, audio_urls,
-                webhook_url, negative_prompt and other native parameters.
+                webhook_url, negative_prompt and other native parameters of the
+                model. A parameter the model does not have is rejected before
+                any charge: 400 unknown_parameter, or 422 for models with a
+                strict schema (nexus-genjutsu, for example).
         """
         body = _build_body(
-            {"model": model, "prompt": prompt},
-            {"seconds": seconds, "size": size, "input_reference": input_reference,
-             "seed": seed, **extras},
+            {"model": model},
+            {"prompt": prompt, "seconds": seconds, "size": size,
+             "input_reference": input_reference, "seed": seed, **extras},
         )
         headers = {"Idempotency-Key": _generate_idempotency_key(idempotency_key)}
         return cast(Video, self._client._request(
@@ -230,7 +238,7 @@ class AsyncV1Videos(_AsyncResource):
         self,
         *,
         model: str,
-        prompt: str,
+        prompt: str | None = None,
         seconds: int | str | None = None,
         size: str | None = None,
         input_reference: str | list[str] | None = None,
@@ -239,9 +247,9 @@ class AsyncV1Videos(_AsyncResource):
         **extras: Any,
     ) -> Video:
         body = _build_body(
-            {"model": model, "prompt": prompt},
-            {"seconds": seconds, "size": size, "input_reference": input_reference,
-             "seed": seed, **extras},
+            {"model": model},
+            {"prompt": prompt, "seconds": seconds, "size": size,
+             "input_reference": input_reference, "seed": seed, **extras},
         )
         headers = {"Idempotency-Key": _generate_idempotency_key(idempotency_key)}
         return cast(Video, await self._client._request(
