@@ -21,6 +21,7 @@ node smoke/node_smoke.mjs --paid
 | Check | Cost |
 |---|---|
 | Model catalog, the key and `/v1/models` | free |
+| Video templates: the list and one template by key | free |
 | The webhook secret matches the one the SDK derives | free |
 | 404 for an unknown task and model, the error has `request_id` | free |
 | Chat `gpt-6-luna`, a regular response and a stream (`--paid`) | under 0.01 ₽ |

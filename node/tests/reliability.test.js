@@ -63,19 +63,20 @@ describe("Retry-After", () => {
     const date = new Date(Date.now() + 10_000).toUTCString();
     const fromDate = parseRetryAfterMs(h({ "retry-after": date }));
     assert.ok(fromDate > 5_000 && fromDate <= 10_000);
-    for (const bad of ["-1", "NaN", "Infinity", "3600", "soon", ""]) {
+    assert.equal(parseRetryAfterMs(h({ "retry-after": "3600" })), 3_600_000);
+    for (const bad of ["-1", "NaN", "Infinity", "soon", ""]) {
       assert.equal(parseRetryAfterMs(h({ "retry-after": bad })), undefined, bad);
     }
     assert.equal(parseRetryAfterMs(h({})), undefined);
   });
 
-  it("an hour-long Retry-After does not stall the call", { timeout: 5_000 }, async () => {
-    const { fetchMock, calls } = mockFetch((_, n) =>
-      n === 1 ? json(503, { detail: "busy" }, { "retry-after": "3600" }) : json(202, { task_id: "t-1" }),
+  it("an hour-long Retry-After does not stall the call: the error comes at once", { timeout: 5_000 }, async () => {
+    const { fetchMock, calls } = mockFetch(() => json(503, { detail: "busy" }, { "retry-after": "3600" }));
+    await assert.rejects(
+      client(fetchMock, { maxRetries: 1 }).videos.create({ model: "m", prompt: "p" }),
+      (e) => e.status === 503 && e.retryAfterMs === 3_600_000,
     );
-    const task = await client(fetchMock, { maxRetries: 1 }).videos.create({ model: "m", prompt: "p" });
-    assert.equal(task.id, "t-1");
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
   });
 
   it("abort during a retry pause rejects right away", { timeout: 5_000 }, async () => {

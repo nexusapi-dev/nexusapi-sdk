@@ -3,6 +3,7 @@ from .chat import AsyncChat, AsyncChatCompletions, Chat, ChatCompletions
 from .images import AsyncImages, Images
 from .models import AsyncModels, Models
 from .tasks import AsyncTasks, Tasks
+from .templates import AsyncTemplates, Templates
 from .v1 import (
     V1,
     AsyncV1,
@@ -23,6 +24,7 @@ __all__ = [
     "AsyncImages",
     "AsyncModels",
     "AsyncTasks",
+    "AsyncTemplates",
     "AsyncV1",
     "AsyncV1Images",
     "AsyncV1Models",
@@ -34,6 +36,7 @@ __all__ = [
     "Images",
     "Models",
     "Tasks",
+    "Templates",
     "V1Images",
     "V1Models",
     "V1Videos",

@@ -104,7 +104,7 @@ def _parse_error(resp: httpx.Response) -> tuple[str, type[errors.APIStatusError]
 def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
     """Retry-After in seconds: `retry-after-ms`, `retry-after` (seconds or an
     HTTP date). None if the header is missing or the value is unusable (negative,
-    not a number, greater than _MAX_RETRY_AFTER)."""
+    not a number, infinite)."""
     value: float | None = None
     raw_ms = headers.get("retry-after-ms")
     raw = headers.get("retry-after")
@@ -119,7 +119,7 @@ def _parse_retry_after(headers: Mapping[str, str]) -> float | None:
                 value = when.timestamp() - time.time()
     except (TypeError, ValueError, OverflowError):
         return None
-    if value is None or not math.isfinite(value) or value < 0 or value > _MAX_RETRY_AFTER:
+    if value is None or not math.isfinite(value) or value < 0:
         return None
     return value
 
@@ -190,10 +190,13 @@ def _get_header(headers: Mapping[str, str], name: str) -> str | None:
     return None
 
 
-def _retry_delay(resp: httpx.Response, attempt: int) -> float:
-    """Delay before a retry: Retry-After if it is reasonable, otherwise backoff."""
+def _retry_delay(resp: httpx.Response, attempt: int) -> float | None:
+    """Delay before a retry: Retry-After, or backoff if there is none. None: the
+    server asks to wait longer than _MAX_RETRY_AFTER, so there is no retry."""
     retry_after = _parse_retry_after(resp.headers)
-    return retry_after if retry_after is not None else _backoff_delay(attempt)
+    if retry_after is None:
+        return _backoff_delay(attempt)
+    return retry_after if retry_after <= _MAX_RETRY_AFTER else None
 
 
 def _generate_idempotency_key(user_key: str | None) -> str:
@@ -259,6 +262,7 @@ def _status_error(resp: httpx.Response, idem_key: str | None) -> errors.APIStatu
         idempotency_key=idem_key, headers=dict(resp.headers),
         request_id=resp.headers.get("x-request-id"),
     )
+    err.retry_after = _parse_retry_after(resp.headers)
     if isinstance(body, dict) and isinstance(body.get("error"), dict):
         detail = body["error"]
         for name in ("code", "type", "param"):

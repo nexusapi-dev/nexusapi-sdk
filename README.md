@@ -16,14 +16,16 @@ more) and for text models (Claude, GPT).
 
 Both SDKs support:
 
-- the native API (`POST /generate`, `GET /tasks/{id}`, `GET /public/models`):
-  `client.videos.create(...)`, `client.images.generate(...)`, `task.wait()`;
+- the native API (`POST /generate`, `GET /tasks/{id}`, `GET /public/models`,
+  `GET /public/templates`): `client.videos.create(...)`,
+  `client.images.generate(...)`, `task.wait()`, `client.templates.list()`;
 - the OpenAI-compatible `/v1`: `client.chat.completions.create(...)` (including
   SSE streaming), `client.v1.models.list()`, `client.v1.images.generate(...)`,
   `client.v1.videos.create(...)` / `retrieve` / `wait`;
 - retries on 429/5xx/network errors with an automatic `Idempotency-Key`, so a
   retry never creates a second task or a second charge;
-- webhook signature verification (`client.webhooks.unwrap`);
+- webhook signature verification (`client.webhooks.unwrap`), also with several
+  secrets after an API key change;
 - typed errors with `request_id` (`BillingError`, `RateLimitError`,
   `ValidationError`, ...) and typed responses;
 - configuration through the `NEXUSAPI_API_KEY` / `NEXUSAPI_BASE_URL`

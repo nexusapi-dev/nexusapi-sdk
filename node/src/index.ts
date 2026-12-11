@@ -13,6 +13,8 @@ export {
   type RequestOptions,
   type TaskResult,
   type TaskStatus,
+  type TemplateDefaults,
+  type TemplateInfo,
   type UnwrapWebhookOptions,
   type VideoCreateParams,
   type WaitOptions,
@@ -47,6 +49,7 @@ export {
   type WebhookEvent,
   type WebhookHeaders,
   type WebhookPayload,
+  type WebhookSecrets,
 } from "./webhooks.js";
 
 export {

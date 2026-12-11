@@ -28,10 +28,13 @@ DEFAULT_IMAGE_WAIT_TIMEOUT = 600.0  # 10 min
 # uses the client's regular timeout.
 DEFAULT_LONG_REQUEST_TIMEOUT = 600.0
 
-# For some models POST /generate checks the input files before responding (up to 90 s).
+# For some models POST /generate checks the input files before responding (up to
+# about 100 s).
 DEFAULT_GENERATE_TIMEOUT = 120.0
 
-# Don't wait longer than this for Retry-After: backoff instead of sleeping for an hour.
+# The longest Retry-After the SDK waits out before a retry. If the server asks to
+# wait longer (a model is switched off for a few minutes), a retry right away
+# would fail the same way, so the error is raised at once with `retry_after`.
 _MAX_RETRY_AFTER = 60.0
 # How long to wait for the server to finish the first request if the SDK's own
 # retry got a 409 "still running".

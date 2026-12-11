@@ -60,7 +60,7 @@ def sleeps(monkeypatch):
     ({"retry-after": "-1"}, None),
     ({"retry-after": "nan"}, None),
     ({"retry-after": "inf"}, None),
-    ({"retry-after": "3600"}, None),
+    ({"retry-after": "3600"}, 3600.0),
     ({"retry-after": "soon"}, None),
     ({}, None),
 ])
@@ -82,7 +82,7 @@ def test_bad_retry_after_falls_back_to_backoff(sleeps):
         if calls["n"] == 1:
             return httpx.Response(503, headers={"retry-after": "-1"})
         if calls["n"] == 2:
-            return httpx.Response(503, headers={"retry-after": "86400"})
+            return httpx.Response(503, headers={"retry-after": "soon"})
         return httpx.Response(200, json={"task_id": "t-1"})
 
     assert _client(handler).videos.create(model="m", prompt="p").id == "t-1"

@@ -43,6 +43,11 @@ class NexusError(Exception):
             500 a retry may call the model again.
         task_id, task: the task the error refers to (waiting for a task,
             504 from /v1/images).
+        retry_after: seconds from the response's Retry-After header: how long
+            to wait before trying again (for example, a 503 while a model is
+            switched off; nothing was charged). The SDK itself waits out at most
+            60 s before a retry; if the server asks for longer, the error is
+            raised at once.
     """
 
     def __init__(
@@ -66,6 +71,7 @@ class NexusError(Exception):
         self.param: str | None = None
         self.task_id: str | None = None
         self.task: Any = None
+        self.retry_after: float | None = None
 
     def __repr__(self) -> str:
         parts = [f"message={self.message!r}", f"status_code={self.status_code!r}"]

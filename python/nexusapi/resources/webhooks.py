@@ -12,7 +12,17 @@ from ..types import (
 from ._base import _AsyncResource, _Resource
 
 
-class Webhooks(_Resource):
+class _WebhooksMixin:
+    _client: Any
+
+    def _secrets(self, secret: _webhooks.Secrets | None) -> _webhooks.Secrets:
+        """The passed secret(s); without them, the secret of this client's key."""
+        if secret is None or secret == "":
+            return _webhooks.secret_from_api_key(self._client._api_key)
+        return secret
+
+
+class Webhooks(_WebhooksMixin, _Resource):
     """Webhook signatures: the secret and verification of incoming requests.
 
     If the service receiving webhooks knows the API key, the simplest option is
@@ -31,17 +41,18 @@ class Webhooks(_Resource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: str | None = None,
+        secret: _webhooks.Secrets | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> WebhookEvent:
         """Verifies the webhook signature and returns the event. `payload` is the raw
-        request body. Without `secret`, the secret of this client's key is used.
+        request body. Without `secret`, the secret of this client's key is used;
+        `secret` may be a list (after an API key change: the new and the old secret).
 
         Raises:
             WebhookVerificationError: the signature check failed.
         """
         return _webhooks.unwrap(
-            payload, headers, secret or _webhooks.secret_from_api_key(self._client._api_key),
+            payload, headers, self._secrets(secret),
             tolerance=tolerance,
         )
 
@@ -50,17 +61,17 @@ class Webhooks(_Resource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: str | None = None,
+        secret: _webhooks.Secrets | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> None:
         """Only verifies the signature (does not parse the body). See unwrap()."""
         _webhooks.verify_signature(
-            payload, headers, secret or _webhooks.secret_from_api_key(self._client._api_key),
+            payload, headers, self._secrets(secret),
             tolerance=tolerance,
         )
 
 
-class AsyncWebhooks(_AsyncResource):
+class AsyncWebhooks(_WebhooksMixin, _AsyncResource):
     """Async version of Webhooks: secret() is a coroutine, signature verification is
     synchronous (it is pure computation without network access)."""
 
@@ -73,11 +84,11 @@ class AsyncWebhooks(_AsyncResource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: str | None = None,
+        secret: _webhooks.Secrets | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> WebhookEvent:
         return _webhooks.unwrap(
-            payload, headers, secret or _webhooks.secret_from_api_key(self._client._api_key),
+            payload, headers, self._secrets(secret),
             tolerance=tolerance,
         )
 
@@ -86,10 +97,10 @@ class AsyncWebhooks(_AsyncResource):
         payload: _webhooks.Payload,
         headers: Mapping[str, Any],
         *,
-        secret: str | None = None,
+        secret: _webhooks.Secrets | None = None,
         tolerance: float = _webhooks.DEFAULT_TOLERANCE,
     ) -> None:
         _webhooks.verify_signature(
-            payload, headers, secret or _webhooks.secret_from_api_key(self._client._api_key),
+            payload, headers, self._secrets(secret),
             tolerance=tolerance,
         )

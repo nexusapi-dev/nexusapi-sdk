@@ -213,13 +213,16 @@ class AsyncTask(_TaskBase):
 def _build_generate_params(
     *,
     model: str,
-    prompt: str,
+    prompt: str | None,
     duration: int | None = None,
     aspect_ratio: str | None = None,
     extras: dict[str, Any],
 ) -> dict[str, Any]:
     """Builds params for POST /generate from the named + extras kwargs."""
-    params: dict[str, Any] = {"model_name": model, "prompt": prompt}
+    params: dict[str, Any] = {"model_name": model}
+    # A template (template_key) sets the prompt itself: the field must be absent.
+    if prompt is not None:
+        params["prompt"] = prompt
     if duration is not None:
         params["duration"] = duration
     if aspect_ratio is not None:

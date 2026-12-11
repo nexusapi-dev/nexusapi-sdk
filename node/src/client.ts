@@ -5,14 +5,15 @@
  * the built-in fetch is used.
  *
  * Resources:
- * - native API: `videos`, `images`, `tasks`, `models` (`POST /generate`,
- *   `GET /tasks/{id}`, `GET /public/models`);
+ * - native API: `videos`, `images`, `tasks`, `models`, `templates` (`POST /generate`,
+ *   `GET /tasks/{id}`, `GET /public/models`, `GET /public/templates`);
  * - OpenAI-compatible `/v1`: `chat.completions` (including the SSE stream) and
  *   `v1.models`, `v1.images`, `v1.videos` (see ./v1.ts).
  *
  * Reliability:
  * - **Retries on 5xx + 429 + network errors** — up to `maxRetries` (default 2)
- *   with exponential backoff (0.5s, 1s, 2s + jitter), Retry-After up to 60 s.
+ *   with exponential backoff (0.5s, 1s, 2s + jitter), Retry-After up to 60 s (a longer
+ *   one is not waited out: the error is thrown at once with `retryAfterMs`).
  * - **Auto Idempotency-Key** — every POST automatically gets an `sdk-<uuid4>` key
  *   unless the caller passes its own: an SDK retry does not create a second task. If
  *   a retry gets 409 "the first request is still running", the SDK waits for its response.
@@ -48,6 +49,7 @@ import {
   getHeader,
   isTimeoutError,
   isTransientError,
+  MAX_RETRY_AFTER_MS,
   MAX_TIMER_MS,
   requestTransport,
   resolveIdempotencyKey,
@@ -66,6 +68,7 @@ import {
   type WebhookEvent,
   type WebhookHeaders,
   type WebhookPayload,
+  type WebhookSecrets,
 } from "./webhooks.js";
 
 const DEFAULT_BASE_URL = "https://nexusapi.dev";
@@ -94,9 +97,15 @@ export interface TaskResult {
 
 export interface VideoCreateParams {
   model: string;
-  prompt: string;
+  /**
+   * Text description. Required by the models, except a run from a template:
+   * `template_key` (see `client.templates.list()`) sets the prompt, so leave it out.
+   */
+  prompt?: string;
   duration?: number;
   aspect_ratio?: string;
+  /** Template key from `client.templates.list()`; pass `image_urls` in the order of its `slots`. */
+  template_key?: string;
   /** Optional. A retry with the same key returns the same task_id
    *  without a second charge. If not passed, the SDK generates one. See
    *  docs.nexusapi.dev/concepts/idempotency. */
@@ -159,6 +168,36 @@ export interface ModelInfo {
   cacheCreationPriceRubPerMTokens?: number;
   supportsVision?: boolean;
   defaultPricingOptionId?: string;
+  [k: string]: unknown;
+}
+
+/** Parameters a template sets. `prompt` is not shown: the key selects it. */
+export interface TemplateDefaults {
+  model_name: string;
+  mode: string;
+  duration: number;
+  resolution: string;
+  aspect_ratio: string;
+  generate_audio: boolean;
+  video_urls: string[];
+  image_urls: string[];
+  audio_urls: string[];
+  [k: string]: unknown;
+}
+
+/** A ready-made video template, GET /public/templates. */
+export interface TemplateInfo {
+  /** Pass it as `template_key`. */
+  key: string;
+  name: string;
+  description?: string;
+  source_id: string;
+  /** Exactly how many `image_urls` a run takes. */
+  image_count: number;
+  /** What each of `image_urls` is for, in order (`@image1`, …). */
+  slots: string[];
+  defaults: TemplateDefaults;
+  preview_url?: string;
   [k: string]: unknown;
 }
 
@@ -249,6 +288,7 @@ function statusError(resp: Response, text: string, idempotencyKey?: string): API
   err.headers = headersToObject(resp.headers);
   err.requestId = resp.headers.get("x-request-id") ?? undefined;
   err.idempotencyKey = idempotencyKey;
+  err.retryAfterMs = parseRetryAfterMs(resp.headers);
   const detail = (body as { error?: unknown } | undefined)?.error;
   if (detail && typeof detail === "object") {
     const d = detail as Record<string, unknown>;
@@ -263,11 +303,13 @@ function statusError(resp: Response, text: string, idempotencyKey?: string): API
 
 function buildGenerateParams(
   model: string,
-  prompt: string,
+  prompt: string | undefined,
   named: Record<string, unknown>,
   extras: Record<string, unknown>,
 ): Record<string, unknown> {
-  const params: Record<string, unknown> = { model_name: model, prompt };
+  const params: Record<string, unknown> = { model_name: model };
+  // A template (template_key) sets the prompt itself: the field must be absent.
+  if (prompt !== undefined && prompt !== null) params.prompt = prompt;
   for (const [k, v] of Object.entries(named)) {
     if (v !== undefined && v !== null) params[k] = v;
   }
@@ -578,9 +620,43 @@ class Models {
   }
 }
 
+/**
+ * Ready-made video templates (the request is sent without the API key). A template fixes the prompt,
+ * the source video and the settings; you only swap in your images. Run one with
+ * `client.videos.create({ model: t.defaults.model_name, template_key: t.key, image_urls: [...] })`
+ * and no `prompt`: pass exactly `t.image_count` HTTPS URLs, in the order of `t.slots`.
+ */
+class Templates {
+  constructor(private readonly client: NexusClient) {}
+
+  /** GET /public/templates — all templates. */
+  async list(options: RequestOptions = {}): Promise<TemplateInfo[]> {
+    const data = await this.client._request<TemplateInfo[] | undefined>("GET", "/public/templates", {
+      ...requestTransport(options),
+      auth: false,
+    });
+    return data ?? [];
+  }
+
+  /**
+   * GET /public/templates/{key} — one template. A key of an earlier version of the template
+   * also works; the response has the current key. Unknown key: NotFoundError.
+   */
+  async get(key: string, options: RequestOptions = {}): Promise<TemplateInfo> {
+    if (!key) throw new TypeError("template key is required");
+    return this.client._request<TemplateInfo>("GET", `/public/templates/${encodeURIComponent(key)}`, {
+      ...requestTransport(options),
+      auth: false,
+    });
+  }
+}
+
 export interface UnwrapWebhookOptions extends VerifyWebhookOptions {
-  /** The `whsec_…` secret. Defaults to the secret of this client's key. */
-  secret?: string;
+  /**
+   * The `whsec_…` secret, or an array of them (after an API key change: the new and the
+   * old secret). Defaults to the secret of this client's key.
+   */
+  secret?: WebhookSecrets;
 }
 
 /**
@@ -692,6 +768,8 @@ export class NexusClient {
   readonly images: Images;
   readonly tasks: Tasks;
   readonly models: Models;
+  /** Ready-made video templates, GET /public/templates. */
+  readonly templates: Templates;
   /** OpenAI-compatible POST /v1/chat/completions. */
   readonly chat: Chat;
   /** OpenAI-compatible /v1/models, /v1/images/generations, /v1/videos. */
@@ -723,6 +801,7 @@ export class NexusClient {
     this.images = new Images(this);
     this.tasks = new Tasks(this);
     this.models = new Models(this);
+    this.templates = new Templates(this);
     this.chat = new Chat(this);
     this.v1 = new V1(this, this.chat);
     this.webhooks = new Webhooks(this);
@@ -862,8 +941,9 @@ export class NexusClient {
       if (!stream || !resp.ok) cleanup();
 
       if (retryStatuses.has(resp.status) && attempt < maxRetries) {
+        // A Retry-After longer than MAX_RETRY_AFTER_MS: no retry, the error has retryAfterMs.
         const delay = parseRetryAfterMs(resp.headers) ?? backoffDelayMs(attempt);
-        if (allows(delay)) {
+        if (delay <= MAX_RETRY_AFTER_MS && allows(delay)) {
           await sleep(delay, signal);
           attempt += 1;
           continue;
