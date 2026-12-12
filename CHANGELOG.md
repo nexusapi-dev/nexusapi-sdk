@@ -3,7 +3,7 @@
 The Python (`nexusapi-sdk` on PyPI) and Node (`nexusapi-sdk` on npm) SDKs are
 released together with the same version numbers. [SemVer](https://semver.org/).
 
-## Unreleased
+## 0.7.0 — 2026-12-13
 
 Backward compatible with 0.6.x.
 
