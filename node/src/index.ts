@@ -70,4 +70,9 @@ export {
   TaskTimeoutError,
   ValidationError,
   WebhookVerificationError,
+  ERROR_CODES,
+  REQUEST_ERROR_CODES,
+  isKnownErrorCode,
+  type ErrorCode,
+  type KnownErrorCode,
 } from "./errors.js";

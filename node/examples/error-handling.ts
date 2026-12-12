@@ -13,7 +13,10 @@ import {
   NetworkError,
   NexusClient,
   RateLimitError,
+  REQUEST_ERROR_CODES,
+  TaskFailedError,
   ValidationError,
+  isKnownErrorCode,
   type Task,
 } from "nexusapi-sdk";
 
@@ -43,7 +46,13 @@ try {
   await task.wait();
   console.log(task.videoUrl);
 } catch (e) {
-  if (e instanceof BillingError) console.log("Insufficient funds: top up the balance");
+  if (e instanceof TaskFailedError) {
+    // The task failed and the money is refunded. e.code is the reason, one code for all
+    // models; a code this SDK version does not know yet is treated as "unmapped".
+    const code = isKnownErrorCode(e.code) ? e.code : "unmapped";
+    if (REQUEST_ERROR_CODES.has(code)) console.log(`Change the request (${code}): ${e.message}`);
+    else console.log(`Temporary failure (${code}): try again later with a new key`);
+  } else if (e instanceof BillingError) console.log("Insufficient funds: top up the balance");
   else if (e instanceof RateLimitError) console.log("The key's rate limit is exceeded: wait and retry");
   else if (e instanceof ValidationError) console.log(`Invalid parameters: ${e.message}`);
   else if (e instanceof APIStatusError) console.log(`API error ${e.status}: ${e.message} (requestId=${e.requestId})`);

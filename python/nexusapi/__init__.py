@@ -53,6 +53,8 @@ from ._constants import NOT_GIVEN, NotGiven
 from ._streaming import AsyncStream, Stream
 from ._tasks import AsyncTask, Task
 from .errors import (
+    ERROR_CODES,
+    REQUEST_ERROR_CODES,
     APIResponseValidationError,
     APIStatusError,
     APITimeoutError,
@@ -111,4 +113,7 @@ __all__ = [  # noqa: RUF022 — grouped by meaning
     "NexusTimeoutError",
     "TaskFailedError",
     "WebhookVerificationError",
+    # Reason codes of failed tasks
+    "ERROR_CODES",
+    "REQUEST_ERROR_CODES",
 ]

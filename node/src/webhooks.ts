@@ -31,7 +31,7 @@
  * ```
  */
 
-import { NexusError, WebhookVerificationError } from "./errors.js";
+import { type ErrorCode, NexusError, WebhookVerificationError } from "./errors.js";
 
 export const SIGNATURE_HEADER = "X-Nexus-Signature";
 export const TIMESTAMP_HEADER = "X-Nexus-Timestamp";
@@ -48,6 +48,8 @@ export interface WebhookEvent {
   status: "completed" | "failed";
   result?: unknown;
   error?: string | null;
+  /** Reason code for status="failed" (see ERROR_CODES); null otherwise. */
+  error_code?: ErrorCode | null;
   [k: string]: unknown;
 }
 

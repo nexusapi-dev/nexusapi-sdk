@@ -24,6 +24,11 @@ class _TaskBase:
     result: Any | None = None
     error: str | None = None
     created_at: str | None = None
+    #: Why the task failed, one code for all models (see nexusapi.ERROR_CODES);
+    #: None if it did not fail or the server gave no code (tasks that failed
+    #: before 13.12.2026, tasks failed by hand). Keyword-only: positional
+    #: arguments of Task stay as they were.
+    error_code: str | None = field(default=None, kw_only=True)
 
     @property
     def is_done(self) -> bool:
@@ -97,9 +102,9 @@ class _TaskBase:
     def _failed_error(self) -> errors.TaskFailedError:
         err = errors.TaskFailedError(
             f"Task {self.id} failed: {self.error or 'unknown error'}",
-            response_body={"task_id": self.id, "error": self.error},
+            response_body={"task_id": self.id, "error": self.error, "error_code": self.error_code},
         )
-        err.task_id, err.task = self.id, self
+        err.task_id, err.task, err.code = self.id, self, self.error_code
         return err
 
 
@@ -130,6 +135,7 @@ class Task(_TaskBase):
         self.status = fresh.status
         self.result = fresh.result
         self.error = fresh.error
+        self.error_code = fresh.error_code
         self.created_at = fresh.created_at or self.created_at
         self.model = fresh.model or self.model
         return self
@@ -182,6 +188,7 @@ class AsyncTask(_TaskBase):
         self.status = fresh.status
         self.result = fresh.result
         self.error = fresh.error
+        self.error_code = fresh.error_code
         self.created_at = fresh.created_at or self.created_at
         self.model = fresh.model or self.model
         return self
@@ -263,4 +270,5 @@ def _task_kwargs(data: Any) -> dict[str, Any]:
         "id": task_id, "status": status, "model": None,
         "result": data.get("result"), "error": data.get("error"),
         "created_at": data.get("created_at"),
+        "error_code": _str_or_none(data.get("error_code")),
     }

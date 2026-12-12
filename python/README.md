@@ -296,9 +296,10 @@ event = webhooks.unwrap(body, request.headers, secret=[NEW_SECRET, OLD_SECRET])
     waiting for a task), `TaskFailedError` (the task failed),
     `WebhookVerificationError`.
 
-  Fields: `status_code`, `headers`, `response_body`, `request_id`, `code`,
-  `type`, `param`, `idempotency_key`, `retry_after` (seconds from the
-  `Retry-After` header), and `task_id` for task errors.
+  Fields: `status_code`, `headers`, `response_body`, `request_id`, `code`
+  (for `TaskFailedError`, the reason code), `type`, `param`, `idempotency_key`,
+  `retry_after` (seconds from the `Retry-After` header), and `task_id` for task
+  errors.
 - **Types**: responses are described in `nexusapi.types` (TypedDicts such as
   `ChatCompletion`, `Video`, `ImagesResponse`); the package passes
   `mypy --strict`. At runtime they are plain dicts.
@@ -398,6 +399,31 @@ except NetworkError as e:
     # retry with the same key: the server returns the same task
     print(f"No response; retry with idempotency_key={e.idempotency_key}")
 ```
+
+### Why a task failed: `error_code`
+
+```python
+from nexusapi import REQUEST_ERROR_CODES, TaskFailedError
+
+try:
+    task = client.videos.create(model="kling-v4", prompt="...", duration=5).wait()
+except TaskFailedError as e:
+    # e.code: the reason, one code for all models (nexusapi.ERROR_CODES);
+    # e.message: "Task <id> failed: " and the text to show the user
+    if e.code in REQUEST_ERROR_CODES:
+        print("Change the prompt or the input files:", e.message)
+    else:
+        print("Temporary failure: try again later")  # a new call gets a new key
+```
+
+The money for a failed task is refunded automatically. The same code is in
+`task.error_code`, in the webhook's `error_code`, in `error.code` of a `/v1`
+video and of a 500 from `v1.images.generate`. The codes and what to do about
+each are listed at
+[docs.nexusapi.dev/concepts/errors](https://docs.nexusapi.dev/concepts/errors/).
+The server may add new codes: treat an unknown one as `unmapped`. A task may
+also have no code (`None`): tasks that failed before 13.12.2026 and tasks
+failed by hand (by support) do not get one.
 
 ### Model catalog
 

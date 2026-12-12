@@ -28,6 +28,7 @@ import {
   AuthenticationError,
   BillingError,
   ConflictError,
+  type ErrorCode,
   InternalServerError,
   NetworkError,
   NexusError,
@@ -375,6 +376,7 @@ interface TaskInit {
   result?: TaskResult;
   error?: string;
   createdAt?: string;
+  errorCode?: ErrorCode;
 }
 
 export class Task {
@@ -384,6 +386,12 @@ export class Task {
   result?: TaskResult;
   error?: string;
   createdAt?: string;
+  /**
+   * Why the task failed, one code for all models (see ERROR_CODES); undefined if it did
+   * not fail or the server gave no code (tasks that failed before 13.12.2026, tasks failed
+   * by hand).
+   */
+  errorCode?: ErrorCode;
 
   // #private: stays out of console.log / JSON and does not drag along the client with its key.
   readonly #client: NexusClient;
@@ -396,6 +404,7 @@ export class Task {
     this.result = init.result;
     this.error = init.error;
     this.createdAt = init.createdAt;
+    this.errorCode = init.errorCode;
   }
 
   get isDone(): boolean {
@@ -446,6 +455,7 @@ export class Task {
       result: this.result,
       error: this.error,
       createdAt: this.createdAt,
+      errorCode: this.errorCode,
     };
   }
 
@@ -454,6 +464,7 @@ export class Task {
     this.status = fresh.status;
     this.result = fresh.result;
     this.error = fresh.error;
+    this.errorCode = fresh.errorCode;
     this.createdAt = fresh.createdAt ?? this.createdAt;
     this.model = fresh.model ?? this.model;
     return this;
@@ -498,12 +509,13 @@ export class Task {
       }
     }
     if (this.status === "failed") {
-      throw this.#attach(
-        new TaskFailedError(`Task ${this.id} failed: ${this.error ?? "unknown error"}`, {
-          task_id: this.id,
-          error: this.error,
-        }),
-      );
+      const err = new TaskFailedError(`Task ${this.id} failed: ${this.error ?? "unknown error"}`, {
+        task_id: this.id,
+        error: this.error,
+        error_code: this.errorCode,
+      });
+      err.code = this.errorCode;
+      throw this.#attach(err);
     }
     return this;
   }
@@ -593,6 +605,7 @@ class Tasks {
       result?: TaskResult;
       error?: string;
       created_at?: string;
+      error_code?: string | null;
     }>("GET", `/tasks/${encodeURIComponent(taskId)}`, requestTransport(options));
     const id = requireTaskId(data);
     if (typeof data.status !== "string") {
@@ -604,6 +617,7 @@ class Tasks {
       result: data.result,
       error: data.error,
       createdAt: data.created_at,
+      errorCode: typeof data.error_code === "string" ? data.error_code : undefined,
     });
   }
 }
