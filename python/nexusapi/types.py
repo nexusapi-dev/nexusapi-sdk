@@ -93,6 +93,8 @@ class ImagesResponse(TypedDict, total=False):
 class VideoError(TypedDict, total=False):
     message: str
     type: str
+    #: Reason code, see nexusapi.ERROR_CODES (an unknown one: as "unmapped");
+    #: None if the server gave none (videos that failed before 13.12.2026).
     code: str | None
 
 
@@ -196,6 +198,9 @@ class WebhookEvent(TypedDict, total=False):
     status: Literal["completed", "failed"]
     result: Any
     error: str | None
+    #: Reason code for status="failed", one of nexusapi.ERROR_CODES (an unknown
+    #: one: as "unmapped"); None otherwise.
+    error_code: str | None
 
 
 class WebhookSecret(TypedDict, total=False):

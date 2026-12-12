@@ -30,7 +30,10 @@ export class NexusError extends Error {
   headers?: Record<string, string>;
   /** The response's X-Request-Id; include it when you contact support. */
   requestId?: string;
-  /** Fields of the error object in the OpenAI format (/v1). */
+  /**
+   * Fields of the error object in the OpenAI format (/v1). For a failed task
+   * (TaskFailedError, a 500 from /v1/images) `code` is the reason code, see ERROR_CODES.
+   */
   code?: string;
   type?: string;
   param?: string;
@@ -194,9 +197,16 @@ export class TaskTimeoutError extends NexusError {
 
 /**
  * The task finished with status='failed' — the provider could not generate it.
- * The money has already been refunded to the key. See `.taskId` and `.responseBody.error`.
+ * The money has already been refunded to the key. `.code` is the reason code (see
+ * ERROR_CODES; undefined if the server gave none, e.g. for tasks that failed before
+ * 13.12.2026), `.responseBody.error`
+ * the text for the user, `.taskId` the task. Codes in REQUEST_ERROR_CODES mean the cause
+ * is in the request: change it before trying again.
  */
 export class TaskFailedError extends NexusError {
+  /** The reason code (see ERROR_CODES), or undefined if the server gave none. */
+  declare code?: ErrorCode;
+
   constructor(message: string, responseBody?: unknown) {
     super(message, undefined, responseBody);
     this.name = "TaskFailedError";
@@ -213,3 +223,50 @@ export class WebhookVerificationError extends NexusError {
     this.name = "WebhookVerificationError";
   }
 }
+
+/**
+ * Reason codes of a failed task: `Task.errorCode`, `TaskFailedError.code`, `error_code` of
+ * the webhook, `error.code` of a /v1 video and of a 500 from /v1/images. One code for all
+ * models. The server may add new codes: treat an unknown one as "unmapped".
+ */
+export const ERROR_CODES = Object.freeze([
+  // The cause is in the request.
+  "content_moderation",
+  "copyright_restricted",
+  "input_download_failed",
+  "input_invalid",
+  "invalid_parameters",
+  // The cause is in the model, the provider or the service: try again later.
+  "no_media_generated",
+  "provider_unavailable",
+  "generation_timeout",
+  "generation_failed",
+  "mode_paused",
+  "price_check_failed",
+  "internal_error",
+  "client_disconnected",
+  // The provider's answer was not recognized.
+  "unmapped",
+] as const);
+
+/** A code this SDK version knows. */
+export type KnownErrorCode = (typeof ERROR_CODES)[number];
+
+/**
+ * Whether this SDK version knows the code. `ERROR_CODES.includes(code)` does not compile
+ * for a plain string; use this instead. Treat an unknown code as "unmapped".
+ */
+export function isKnownErrorCode(code: unknown): code is KnownErrorCode {
+  return typeof code === "string" && (ERROR_CODES as readonly string[]).includes(code);
+}
+
+/** A reason code: one of ERROR_CODES or a newer one the server added. */
+// `string & {}` keeps any string valid while editors still suggest the known codes.
+export type ErrorCode = KnownErrorCode | (string & {});
+
+/**
+ * Codes whose cause is in the request (moderation, copyright, the input file or link, the
+ * parameters): the same request fails again, change it first. Retry with a new
+ * idempotency key: the same key returns the same failed task.
+ */
+export const REQUEST_ERROR_CODES: ReadonlySet<string> = new Set<string>(ERROR_CODES.slice(0, 5));

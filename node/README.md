@@ -288,9 +288,9 @@ const event = await unwrapWebhook(rawBody, request.headers, [NEW_SECRET, OLD_SEC
   - `APIResponseValidationError`, `StreamError`, `TaskTimeoutError`,
     `TaskFailedError`, `WebhookVerificationError`.
 
-  Fields: `status`, `headers`, `responseBody`, `requestId`, `code`, `type`,
-  `param`, `idempotencyKey`, `retryAfterMs` (the `Retry-After` header, ms), and
-  `taskId` for task errors.
+  Fields: `status`, `headers`, `responseBody`, `requestId`, `code` (for
+  `TaskFailedError`, the reason code), `type`, `param`, `idempotencyKey`,
+  `retryAfterMs` (the `Retry-After` header, ms), and `taskId` for task errors.
 - **TypeScript-first**: full types for every method, checked with
   arethetypeswrong for both `import` and `require`.
 - **Zero dependencies**: only the built-in `fetch` and WebCrypto.
@@ -404,6 +404,36 @@ try {
   }
 }
 ```
+
+### Why a task failed: `errorCode`
+
+```ts
+import { REQUEST_ERROR_CODES, TaskFailedError } from "nexusapi-sdk";
+
+try {
+  const task = await client.videos.create({ model: "kling-v4", prompt: "...", duration: 5 });
+  await task.wait();
+} catch (e) {
+  if (!(e instanceof TaskFailedError)) throw e;
+  // e.code: the reason, one code for all models (ERROR_CODES);
+  // e.message: "Task <id> failed: " and the text to show the user
+  if (e.code && REQUEST_ERROR_CODES.has(e.code)) {
+    console.error("Change the prompt or the input files:", e.message);
+  } else {
+    console.error("Temporary failure: try again later"); // a new call gets a new key
+  }
+}
+```
+
+The money for a failed task is refunded automatically. The same code is in
+`task.errorCode`, in the webhook's `error_code`, in `error.code` of a `/v1`
+video and of a 500 from `v1.images.generate`. The codes and what to do about
+each are listed at
+[docs.nexusapi.dev/concepts/errors](https://docs.nexusapi.dev/concepts/errors/).
+The server may add new codes: treat an unknown one as `unmapped`
+(`isKnownErrorCode(code)` tells whether this SDK version knows it). A task may
+also have no code (`undefined`): tasks that failed before 13.12.2026 and tasks
+failed by hand (by support) do not get one.
 
 ### Model catalog
 

@@ -4,7 +4,7 @@
  */
 
 import type { NexusClient, RequestOptions, WaitOptions } from "./client.js";
-import { NexusError, TaskFailedError, TaskTimeoutError } from "./errors.js";
+import { type ErrorCode, NexusError, TaskFailedError, TaskTimeoutError } from "./errors.js";
 import {
   CHAT_RETRY_STATUSES,
   CHAT_RETRY_WINDOW_MS,
@@ -199,7 +199,8 @@ export interface VideoObject {
   size?: string | null;
   seconds?: string | null;
   quality?: string | null;
-  error?: { message: string; type?: string; code?: string | null } | null;
+  /** `code`: the reason code (see ERROR_CODES); null if the server gave none (videos that failed before 13.12.2026). */
+  error?: { message: string; type?: string; code?: ErrorCode | null } | null;
   /** Link to the finished video (when status = "completed"). */
   url?: string | null;
 }
@@ -375,11 +376,14 @@ export class V1Videos {
       }
       if (current.status === "failed") {
         const message = current.error?.message;
+        const code = typeof current.error?.code === "string" ? current.error.code : undefined;
         const err = new TaskFailedError(`Video ${id} failed: ${message ?? "unknown error"}`, {
           task_id: id,
           error: message,
+          error_code: code,
           video: current,
         });
+        err.code = code;
         err.taskId = id;
         err.task = current;
         throw err;

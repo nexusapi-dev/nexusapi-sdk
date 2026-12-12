@@ -42,13 +42,15 @@ def _video_path(video: str | Mapping[str, Any]) -> str:
 def _raise_if_video_failed(video: Mapping[str, Any]) -> None:
     if video.get("status") != "failed":
         return
-    err = video.get("error") or {}
-    message = err.get("message") if isinstance(err, dict) else None
+    detail = video.get("error") or {}
+    message = detail.get("message") if isinstance(detail, dict) else None
+    code = detail.get("code") if isinstance(detail, dict) else None
+    code = code if isinstance(code, str) else None
     err = errors.TaskFailedError(
         f"Video {video.get('id')} failed: {message or 'unknown error'}",
-        response_body={"task_id": video.get("id"), "error": message, "video": video},
+        response_body={"task_id": video.get("id"), "error": message, "error_code": code, "video": video},
     )
-    err.task_id, err.task = video.get("id"), video
+    err.task_id, err.task, err.code = video.get("id"), video, code
     raise err
 
 

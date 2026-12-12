@@ -27,7 +27,8 @@ Both SDKs support:
 - webhook signature verification (`client.webhooks.unwrap`), also with several
   secrets after an API key change;
 - typed errors with `request_id` (`BillingError`, `RateLimitError`,
-  `ValidationError`, ...) and typed responses;
+  `ValidationError`, ...) and typed responses; a failed task carries its
+  reason code (`error_code`), the same for all models;
 - configuration through the `NEXUSAPI_API_KEY` / `NEXUSAPI_BASE_URL`
   environment variables.
 

@@ -32,7 +32,9 @@ class NexusError(Exception):
         response_body: response body (a dict if the server returned JSON).
         headers: response headers.
         request_id: X-Request-Id of the response; include it when contacting support.
-        code, type, param: fields of the OpenAI-format error object (/v1).
+        code, type, param: fields of the OpenAI-format error object (/v1). For a
+            failed task (TaskFailedError, a 500 from /v1/images) `code` is the
+            reason code, see ERROR_CODES.
         idempotency_key: the request's idempotency key. The server binds
             generations (/generate, /v1/images, /v1/videos) to the key: a retry
             with the same key returns the same task and does not charge a second
@@ -157,9 +159,43 @@ class TimeoutError(NexusError):
 class TaskFailedError(NexusError):
     """The task finished with status='failed': the provider could not generate.
 
-    The money has already been refunded to the API key. See `.task_id` and
-    `.response_body["error"]`.
+    The money has already been refunded to the API key. `.code` is the reason
+    code (see ERROR_CODES; None if the server gave none, e.g. for tasks that
+    failed before 13.12.2026), `.response_body["error"]` the text for the
+    user, `.task_id` the task.
+    Codes in REQUEST_ERROR_CODES mean the cause is in the request: change it
+    before trying again.
     """
+
+
+#: Reason codes of a failed task: `Task.error_code`, `TaskFailedError.code`,
+#: `error_code` of the webhook, `error.code` of a /v1 video and of a 500 from
+#: /v1/images. One code for all models. The server may add new codes: treat an
+#: unknown one as "unmapped".
+ERROR_CODES: tuple[str, ...] = (
+    # The cause is in the request.
+    "content_moderation",
+    "copyright_restricted",
+    "input_download_failed",
+    "input_invalid",
+    "invalid_parameters",
+    # The cause is in the model, the provider or the service: try again later.
+    "no_media_generated",
+    "provider_unavailable",
+    "generation_timeout",
+    "generation_failed",
+    "mode_paused",
+    "price_check_failed",
+    "internal_error",
+    "client_disconnected",
+    # The provider's answer was not recognized.
+    "unmapped",
+)
+
+#: Codes whose cause is in the request (moderation, copyright, the input file or
+#: link, the parameters): the same request fails again, change it first. Retry
+#: with a new idempotency key: the same key returns the same failed task.
+REQUEST_ERROR_CODES: frozenset[str] = frozenset(ERROR_CODES[:5])
 
 
 class WebhookVerificationError(NexusError):

@@ -3,6 +3,25 @@
 The Python (`nexusapi-sdk` on PyPI) and Node (`nexusapi-sdk` on npm) SDKs are
 released together with the same version numbers. [SemVer](https://semver.org/).
 
+## Unreleased
+
+Backward compatible with 0.6.x.
+
+Added:
+
+- The reason a task failed, one code for all models (the API returns it since
+  13.12.2026): `Task.error_code` (Node: `task.errorCode`), `error_code` in the
+  webhook event, `TaskFailedError.code` from `task.wait()` and
+  `v1.videos.wait()`. A 500 from `v1.images.generate` already had it in
+  `code`.
+- `ERROR_CODES` (the codes this version knows) and `REQUEST_ERROR_CODES` (the
+  cause is in the request: moderation, copyright, the input file or link, the
+  parameters; change the request before trying again). The code is a string,
+  not a closed enum: the server may add new codes, treat an unknown one as
+  `unmapped`. Node also exports `isKnownErrorCode(code)` and the types
+  `ErrorCode` and `KnownErrorCode`.
+- `TaskFailedError.response_body` (Node: `responseBody`) has `error_code`.
+
 ## 0.6.0 — 2026-12-11
 
 Backward compatible with 0.5.x: existing calls work without changes. One
